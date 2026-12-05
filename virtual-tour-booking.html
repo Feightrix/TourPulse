@@ -59,7 +59,7 @@ body{height:auto;min-height:100vh}
 <p class="eyebrow">Marketing • Tour tracking</p>
 <h1>Virtual Tour Booking</h1>
 <p class="intro">Enter the booking details below. All five fields are required.</p>
-<div class="notice" style="margin-bottom:18px"><strong>Excel booking tracker</strong> — Each successful submission records a booking in the shared workbook. Email receipts are not active yet.</div>
+<div class="notice" style="margin-bottom:18px"><strong>Excel booking tracker</strong> — Submit your booking to the shared Excel tracker. A confirmation receipt is sent through the booking workflow.</div>
 <form id="bookingForm" class="form-grid" method="post" autocomplete="off">
 <div class="pair">
 <div><label for="res">Res # <span class="required">*</span></label><input id="res" name="Res #" type="text" maxlength="64" required placeholder="Reservation number"></div>
@@ -67,7 +67,7 @@ body{height:auto;min-height:100vh}
 </div>
 <div><label for="booked">Booked for <span class="required">*</span></label><select id="booked" name="Booked for" required><option value="" selected disabled>Select booking type</option><option>Virtual</option><option>Teleservice Tour</option><option>Marketing Package</option></select></div>
 <div><label for="tourId">Tour ID <span class="required">*</span></label><input id="tourId" name="Tour ID" type="text" maxlength="64" required placeholder="Enter tour ID"></div>
-<div><label for="email">Email <span class="required">*</span></label><input id="email" name="Email" type="email" maxlength="254" required placeholder="name@example.com"><p class="message">Enter the receipt email address. Automatic email delivery will be enabled after the Excel connection test.</p></div>
+<div><label for="email">Email <span class="required">*</span></label><input id="email" name="Email" type="email" maxlength="254" required placeholder="name@example.com"><p class="message">Enter the email address that should receive the booking confirmation. Management also receives a copy.</p></div>
 <button class="submit" id="bookingButton" type="submit">Submit booking</button>
 <div class="notice" id="bookingMessage" role="status" hidden></div>
 </form>
@@ -151,7 +151,7 @@ $('bookingForm').addEventListener('submit',async event=>{
   if(run!==accessRun)return;
   if(response.status===200&&result?.success===true){
    $('bookingForm').reset();
-   showMessage('Booking successfully recorded in Excel. No email receipt was sent.');
+   showMessage('Booking successfully recorded in Excel. Check your inbox for the confirmation receipt.');
   }else{
    uncertain=result?.uncertain===true||(response.status>=500&&typeof result?.success!=='boolean');
    showMessage(uncertain?'Booking was not confirmed. Check the workbook before retrying.':result?.message||'Booking could not be submitted.',true);
