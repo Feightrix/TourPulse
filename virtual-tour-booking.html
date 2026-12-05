@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>TourPulse — Virtual Tour Booking</title>
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+[hidden]{display:none!important}
+body{height:auto;min-height:100vh}
+.vtb .panel{max-width:600px;padding:24px}
+.vtb .topbar{padding-bottom:18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.vtb h1{margin:8px 0;font-size:clamp(25px,5vw,32px);line-height:1.15;letter-spacing:-.7px}
+.vtb p{line-height:1.55}
+.vtb .intro{margin:0 0 22px;color:var(--muted);font-size:14px}
+.vtb .eyebrow{font-size:11px;letter-spacing:1.6px;font-weight:800;color:#117d8c;text-transform:uppercase;margin:20px 0 9px}
+.vtb .form-grid{display:grid;gap:16px}
+.vtb .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.vtb label{display:block;font-size:13px;font-weight:750;margin:0 0 7px}
+.vtb input,.vtb select{width:100%;min-width:0;height:48px;padding:11px 13px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#0f172a;font:inherit;font-size:16px}
+.vtb input:focus,.vtb select:focus{outline:3px solid #0aa6b533;border-color:#117d8c}
+.vtb .required{color:#117d8c}
+.vtb .submit{width:100%;min-height:48px;border:0;border-radius:12px;background:linear-gradient(135deg,#117d8c,#096673);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.vtb .submit:disabled{opacity:.55;cursor:wait}
+.vtb .notice{padding:13px 15px;border:1px solid var(--border);border-radius:12px;background:#f7fafc;color:#475569;font-size:13px;line-height:1.5}
+.vtb .message{font-size:13px;color:#334155;overflow-wrap:anywhere}
+.vtb .message.error{color:#b91c1c}
+.vtb .foot{font-size:12px;color:var(--muted);text-align:center;margin:20px 0 0}
+.vtb .account{font-size:12px;font-weight:700;color:#117d8c}
+.vtb .linkbutton{background:none;border:0;text-decoration:underline;color:#117d8c;font:inherit;cursor:pointer;padding:8px}
+@media(max-width:480px){.vtb.wrap{padding:14px 10px}.vtb .panel{padding:18px}.vtb .pair{grid-template-columns:1fr;gap:16px}}
+</style>
+</head>
+<body>
+<main class="wrap vtb">
+<section class="panel" aria-label="TourPulse booking">
+<header class="topbar">
+<div class="brand"><div class="logoBox"><img src="images/MTK-logo.png" alt=""></div><div class="brandText"><p class="title">TourPulse</p><p class="sub">Powered by F8</p></div></div>
+<div><span class="account" id="account"></span><button class="linkbutton" type="button" id="signOut" hidden>Sign out</button></div>
+</header>
+<div id="checking" class="notice" role="status">Checking access…</div>
+<section id="login" hidden>
+<p class="eyebrow">Restricted access</p>
+<h1>Virtual Tour Booking</h1>
+<p class="intro">Sign in with your existing TourPulse account. Access is available to approved team members only.</p>
+<form class="form-grid" id="loginForm" method="post" autocomplete="off">
+<div><label for="employee">Employee Number</label><input id="employee" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="6-digit employee number"></div>
+<div><label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="4-digit PIN" autocomplete="current-password"></div>
+<button class="submit" id="loginButton" type="submit">Sign in</button>
+<p id="loginMessage" class="message" role="alert"></p>
+</form>
+</section>
+<section id="denied" hidden><p class="eyebrow">Restricted access</p><h1>Access not available</h1><p class="intro" id="deniedMessage">Your account is not approved for this form. Contact your manager to request access.</p><button class="linkbutton" type="button" id="retry">Check access again</button></section>
+<section id="booking" hidden>
+<p class="eyebrow">Marketing • Tour tracking</p>
+<h1>Virtual Tour Booking</h1>
+<p class="intro">Enter the booking details below. All five fields are required.</p>
+<div class="notice" style="margin-bottom:18px"><strong>Form preview</strong> — Use sample information only. Excel tracking and email receipts are not connected yet. Nothing entered here will be saved or sent.</div>
+<form id="bookingForm" class="form-grid" method="post" autocomplete="off">
+<div class="pair">
+<div><label for="res">Res # <span class="required">*</span></label><input id="res" name="Res #" type="text" maxlength="64" required placeholder="Reservation number"></div>
+<div><label for="marketer">Marketer <span class="required">*</span></label><input id="marketer" name="Marketer" type="text" maxlength="100" required placeholder="Full name"></div>
+</div>
+<div><label for="booked">Booked for <span class="required">*</span></label><select id="booked" name="Booked for" required><option value="" selected disabled>Select booking type</option><option>Virtual</option><option>Teleservice Tour</option><option>Marketing Package</option></select></div>
+<div><label for="tourId">Tour ID <span class="required">*</span></label><input id="tourId" name="Tour ID" type="text" maxlength="64" required placeholder="Enter tour ID"></div>
+<div><label for="email">Email <span class="required">*</span></label><input id="email" name="Email" type="email" maxlength="254" required placeholder="name@example.com"><p class="message">Once connected, a receipt will go to this address and a copy to management.</p></div>
+<button class="submit" id="bookingButton" type="submit">Validate sample booking</button>
+<div class="notice" id="bookingMessage" role="status" hidden></div>
+</form>
+</section>
+<noscript><p class="notice">JavaScript is required for secure sign-in.</p></noscript>
+<p class="foot">Internal marketing tool • TourPulse</p>
+</section>
+</main>
+<script>
+const SUPABASE_URL = "https://mqiofvksgipmowyfjqjn.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1xaW9mdmtzZ2lwbW93eWZqcWpuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgwOTI1NTcsImV4cCI6MjA4MzY2ODU1N30.SRXzBegzmjvXcJHxIwH8sBSlWO6A2tsTC274wR-Ioe8";
+const $=id=>document.getElementById(id);
+const sb=window.supabase?.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const sections=['checking','login','denied','booking'];
+function show(id){sections.forEach(key=>$(key).hidden=key!==id);}
+function clearBooking(){ $('bookingForm').reset(); $('bookingMessage').hidden=true; $('bookingMessage').textContent=''; }
+function deny(message){clearBooking();$('deniedMessage').textContent=message;show('denied');}
+let accessRun=0;
+async function checkAccess(){
+ const run=++accessRun;show('checking');$('account').textContent='';$('signOut').hidden=true;
+ if(!sb){deny('Unable to load TourPulse sign-in. Refresh and try again.');return false;}
+ try{
+  const {data:{session},error:sessionError}=await sb.auth.getSession();
+  if(run!==accessRun)return false;
+  if(sessionError){deny('Unable to verify your session. Please refresh and try again.');return false;}
+  if(!session){clearBooking();show('login');return false;}
+  $('signOut').hidden=false;
+  const {data:{user},error:userError}=await sb.auth.getUser();
+  if(run!==accessRun)return false;
+  if(userError||!user){deny('Your session could not be verified. Sign out and sign in again.');return false;}
+  const {data,error}=await sb.from('tp_virtual_booking_access').select('user_id').eq('user_id',user.id).maybeSingle();
+  if(run!==accessRun)return false;
+  if(error){deny('Access could not be verified. Please try again.');return false;}
+  if(!data){deny('Your account is not approved for this form. Contact your manager to request access.');return false;}
+  $('account').textContent='Approved account';show('booking');return true;
+ }catch{if(run===accessRun)deny('Unable to check access. Please try again.');return false;}
+}
+$('loginForm').addEventListener('submit',async event=>{
+ event.preventDefault();if(!sb)return;
+ $('loginButton').disabled=true;$('loginMessage').textContent='';
+ try{
+  const emp=$('employee').value.trim(),pin=$('pin').value.trim();
+  const {error}=await sb.auth.signInWithPassword({email:emp+'@f8.local',password:'F8-'+emp+'-'+pin});
+  $('pin').value='';
+  if(error){$('loginMessage').textContent='Unable to sign in. Check your employee number and PIN.';return;}
+  await checkAccess();
+ }catch{$('loginMessage').textContent='Unable to sign in. Try again.';}
+ finally{$('loginButton').disabled=false;}
+});
+$('signOut').addEventListener('click',async()=>{
+ ++accessRun;clearBooking();show('checking');
+ try{const {error}=await sb.auth.signOut();if(error){deny('Sign-out failed. Please try again.');return;}}catch{deny('Sign-out failed. Please try again.');return;}
+ $('employee').value='';$('pin').value='';$('signOut').hidden=true;$('account').textContent='';show('login');
+});
+$('retry').addEventListener('click',checkAccess);
+$('bookingForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ for(const id of ['res','marketer','tourId','email']) $(id).value=$(id).value.trim();
+ if(!$('bookingForm').reportValidity())return;
+ $('bookingButton').disabled=true;
+ try{
+  if(!await checkAccess())return;
+  $('bookingMessage').textContent='Sample booking validated. No booking was recorded and no email was sent.';
+  $('bookingMessage').hidden=false;
+ }finally{$('bookingButton').disabled=false;}
+});
+if(sb)sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){++accessRun;clearBooking();$('account').textContent='';$('signOut').hidden=true;show('login');}});
+checkAccess();
+</script>
+</body>
+</html>
