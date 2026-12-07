@@ -2,8 +2,9 @@
 // Never expose the workflow URL or its signed query to a client.
 const origin = "https://feightrix.github.io";
 const kinds = new Set(["Virtual", "Teleservice Tour", "Marketing Package"]);
-const expectedKeys = ["res", "marketer", "bookedFor", "tourId", "email"];
-const limits = {res:64, marketer:100, bookedFor:40, tourId:64, email:254};
+const sites = new Set(["HHR", "MBO", "SBR", "SMR", "WBR"]);
+const expectedKeys = ["res", "marketer", "bookedFor", "tourId", "email", "site"];
+const limits = {res:64, marketer:100, bookedFor:40, tourId:64, email:254, site:3};
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function reply(status, message, extra = {}) {
   return new Response(JSON.stringify({success:status===200,message,...extra}), {
@@ -49,18 +50,21 @@ async function handle(req) {
     if (raw.length > 4096) return reply(413,"Booking is too large.");
     data = JSON.parse(raw);
   } catch { return reply(400,"Invalid booking information."); }
-  if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== expectedKeys.length) return reply(400,"All five booking fields are required.");
+  if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== expectedKeys.length) return reply(400,"All six booking fields are required. Refresh the form if Site is missing.");
   const booking = {};
   for (const key of expectedKeys) {
-    if (typeof data[key] !== "string") return reply(400,"All five booking fields are required.");
+    if (typeof data[key] !== "string") return reply(400,"All six booking fields are required. Refresh the form if Site is missing.");
     const value = data[key].trim();
     // Reject formula prefixes and control characters to protect the Excel tracker.
     if (!value || value.length > limits[key] || /^[=+\-@]/.test(value) || /[\x00-\x1f\x7f]/.test(value)) return reply(400,"Invalid value in "+key+".");
     booking[key] = value;
   }
+  if (!sites.has(booking.site)) return reply(400,"Choose a valid site.");
   if (!kinds.has(booking.bookedFor)) return reply(400,"Choose a valid booking type.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email)) return reply(400,"Enter a valid email address.");
 
+  // Keep writes paused until the Excel Site column and Power Automate mapping are confirmed.
+  if (Deno.env.get("TOUR_BOOKING_SITE_READY") !== "true") return reply(503,"Site tracking is being configured. No booking was sent.");
   let flow;
   try {
     flow = new URL(Deno.env.get("TOUR_BOOKING_FLOW_URL") || "");
