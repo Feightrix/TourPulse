@@ -28,6 +28,16 @@ body{height:auto;min-height:100vh}
 .vtb .notice{padding:13px 15px;border:1px solid var(--border);border-radius:12px;background:#f7fafc;color:#475569;font-size:13px;line-height:1.5}
 .vtb .message{font-size:13px;color:#334155;overflow-wrap:anywhere}
 .vtb .message.error{color:#b91c1c}
+.vtb .yellow-upload{margin-top:26px;padding-top:22px;border-top:1px solid var(--border)}
+.vtb .yellow-upload h2{font-size:22px;line-height:1.2;margin:5px 0 8px;letter-spacing:-.35px}
+.vtb .yellow-upload .eyebrow{color:#936407;margin:0}
+.vtb .yellow-upload .yellow-box{border:1px solid #ebd49b;background:#fffbeb;padding:14px;border-radius:12px;display:grid;gap:12px}
+.vtb .yellow-upload input[type=file]{height:auto;min-height:48px;padding:8px;font-size:13px}
+.vtb .yellow-upload input[type=file]::file-selector-button{border:0;border-radius:8px;background:#fef3c7;color:#78350f;padding:9px;font-weight:700;margin-right:9px;cursor:pointer}
+.vtb .yellow-upload .submit{background:linear-gradient(135deg,#b47813,#8f600c)}
+.vtb .yellow-upload .submit:disabled{cursor:not-allowed}
+.vtb .yellow-upload .intro{margin-bottom:14px}
+.vtb .yellow-upload .upload-info{margin:0;color:#78350f;font-size:13px;line-height:1.5}
 .vtb .foot{font-size:12px;color:var(--muted);text-align:center;margin:20px 0 0}
 .vtb .account{font-size:12px;font-weight:700;color:#117d8c}
 .vtb .linkbutton{background:none;border:0;text-decoration:underline;color:#117d8c;font:inherit;cursor:pointer;padding:8px}
@@ -60,6 +70,18 @@ body{height:auto;min-height:100vh}
 <button class="submit" id="bookingButton" type="submit">Submit booking</button>
 <div class="notice" id="bookingMessage" role="status" hidden></div>
 </form>
+<section class="yellow-upload" aria-labelledby="yellowHeading">
+<p class="eyebrow">Yellow vouchers only</p>
+<h2 id="yellowHeading">Yellow Voucher Upload</h2>
+<p class="intro">Select a Yellow voucher Excel file to import into the <strong>Yellow</strong> worksheet. Individual booking submissions will continue to go to Green.</p>
+<form id="yellowForm" class="yellow-box" method="post">
+<div><label for="yellowFile">Excel file <span class="required">*</span></label><input id="yellowFile" name="yellowFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+<p id="yellowConnection" class="upload-info" role="status">Checking Yellow worksheet connection…</p>
+<p id="yellowFileInfo" class="message" hidden></p>
+<button class="submit" id="yellowButton" type="submit" disabled>Upload Yellow vouchers</button>
+<div id="yellowMessage" class="notice" role="status" hidden></div>
+</form>
+</section>
 </section>
 <noscript><p class="notice">JavaScript is required to submit a booking securely.</p></noscript>
 <p class="foot">Internal marketing tool • TourPulse</p>
@@ -116,7 +138,62 @@ $('bookingForm').addEventListener('submit',async event=>{
   button.disabled=uncertain;button.textContent=uncertain?'Check Excel before retrying':'Submit booking';
  }
 });
-checkLink();
+const yellowUrl=SUPABASE_URL+'/functions/v1/yellow-voucher-upload';
+const yellowHeaders={apikey:SUPABASE_ANON_KEY,'x-tourpulse-booking-key':teamKey};
+const yellowLimit=5*1024*1024;
+let yellowReady=false,yellowBusy=false,yellowUncertain=false;
+function updateYellowButton(){
+ const file=$('yellowFile').files?.[0];
+ $('yellowButton').disabled=!yellowReady||yellowBusy||yellowUncertain||!file||!/\.xlsx$/i.test(file.name)||file.size<1||file.size>yellowLimit;
+ $('yellowButton').textContent=yellowUncertain?'Check Yellow before retrying':yellowBusy?'Uploading…':'Upload Yellow vouchers';
+}
+function yellowMessage(message,error=false){
+ const el=$('yellowMessage');el.textContent=message;el.style.color=error?'#b91c1c':'#117d8c';el.hidden=false;
+}
+async function checkYellowConnection(){
+ try{
+  const response=await fetch(yellowUrl,{headers:yellowHeaders,cache:'no-store',signal:AbortSignal.timeout(12000)});
+  const result=await response.json();
+  yellowReady=response.ok&&result.ready===true&&result.sheet==='Yellow';
+  $('yellowConnection').textContent=yellowReady?'Connected to the Yellow upload workflow. Excel .xlsx files only (up to 5 MB).':'Yellow upload connection is pending. You can select a file, but it will not be sent until the import workflow is connected.';
+ }catch{
+  yellowReady=false;
+  $('yellowConnection').textContent='Yellow upload connection is not available yet. No file will be sent.';
+ }
+ updateYellowButton();
+}
+$('yellowFile').addEventListener('change',()=>{
+ const file=$('yellowFile').files?.[0],info=$('yellowFileInfo');
+ if(!yellowUncertain)$('yellowMessage').hidden=true;
+ info.hidden=!file;
+ if(file){
+  info.textContent=file.name+' • '+(file.size/1024).toFixed(1)+' KB';
+  if(!/\.xlsx$/i.test(file.name)||file.size<1||file.size>yellowLimit)yellowMessage('Choose a nonempty Excel .xlsx file up to 5 MB.',true);
+ }
+ updateYellowButton();
+});
+$('yellowForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const file=$('yellowFile').files?.[0];
+ if($('booking').hidden||$('yellowButton').disabled||!file||!yellowReady||yellowBusy||yellowUncertain)return;
+ yellowBusy=true;$('yellowFile').disabled=true;$('yellowMessage').hidden=true;updateYellowButton();
+ try{
+  const response=await fetch(yellowUrl,{method:'POST',headers:{...yellowHeaders,'Content-Type':'application/octet-stream','x-tourpulse-file-name':encodeURIComponent(file.name)},body:file,signal:AbortSignal.timeout(125000)});
+  const result=await response.json().catch(()=>null);
+  if(response.status===200&&result?.success===true&&result.sheet==='Yellow'&&Number.isSafeInteger(result.rowsImported)&&result.rowsImported>0){
+   $('yellowForm').reset();$('yellowFileInfo').hidden=true;
+   yellowMessage(result.rowsImported+' voucher rows imported into Yellow.');
+  }else{
+   yellowUncertain=result?.uncertain===true||(response.status>=500&&typeof result?.success!=='boolean');
+   yellowMessage(yellowUncertain?'Import was not confirmed. Check the Yellow worksheet before retrying.':result?.message||'The file was not imported.',true);
+  }
+ }catch{
+  yellowUncertain=true;yellowMessage('Connection interrupted. Check the Yellow worksheet before refreshing or uploading again.',true);
+ }finally{
+  yellowBusy=false;$('yellowFile').disabled=yellowUncertain;updateYellowButton();
+ }
+});
+checkLink().then(valid=>{if(valid)checkYellowConnection();});
 </script>
 </body>
 </html>
