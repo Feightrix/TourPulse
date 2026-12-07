@@ -1,6 +1,16 @@
 // TourPulse: private server-side bridge to Power Automate.
 // Never expose the workflow URL or its signed query to a client.
 const origin = "https://feightrix.github.io";
+// Only the digest of the team link is stored in source. Rotate this digest to revoke the link.
+const teamKeyDigest = "0382fc3c7fd988d7e6b79985ebc61dfb4cc6a153ccffefa476f4ea02a83728f3";
+async function validTeamKey(key) {
+  if (!/^[0-9a-f]{64}$/.test(key)) return false;
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  const actual = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+  let diff = 0;
+  for (let i = 0; i < teamKeyDigest.length; i++) diff |= actual.charCodeAt(i) ^ teamKeyDigest.charCodeAt(i);
+  return diff === 0;
+}
 const kinds = new Set(["Virtual", "Teleservice Tour", "Marketing Package"]);
 const sites = new Set(["HHR", "MBO", "SBR", "SMR", "WBR"]);
 const expectedKeys = ["res", "marketer", "bookedFor", "tourId", "email", "site"];
@@ -13,7 +23,7 @@ function reply(status, message, extra = {}) {
       "Content-Type":"application/json",
       "Cache-Control":"no-store",
       "Access-Control-Allow-Origin":origin,
-      "Access-Control-Allow-Headers":"authorization, apikey, x-client-info, content-type",
+      "Access-Control-Allow-Headers":"authorization, apikey, x-client-info, content-type, x-tourpulse-booking-key",
       "Access-Control-Allow-Methods":"POST, OPTIONS",
       "Vary":"Origin"
     }
@@ -24,8 +34,13 @@ async function handle(req) {
   if (requestOrigin && requestOrigin !== origin) return reply(403,"Origin not allowed.");
   if (req.method === "OPTIONS") return reply(200,"Preflight");
   if (req.method !== "POST") return reply(405,"POST required.");
+  const teamKey = req.headers.get("x-tourpulse-booking-key");
+  if (teamKey !== null) {
+    if (!await validTeamKey(teamKey)) return reply(403,"Open the valid private TourPulse booking link.");
+  } else {
+    // Existing approved accounts continue to work for older cached pages.
   const auth = req.headers.get("authorization") || "";
-  if (!/^Bearer [A-Za-z0-9._-]+$/.test(auth)) return reply(401,"Sign in to TourPulse.");
+  if (!/^Bearer [A-Za-z0-9._-]+$/.test(auth)) return reply(401,"Open the private TourPulse booking link.");
   const base = Deno.env.get("SUPABASE_URL");
   const apiKey = Deno.env.get("SUPABASE_ANON_KEY") || (() => {
     try { return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}").default; }
@@ -43,6 +58,7 @@ async function handle(req) {
     const rows = await access.json();
     if (!Array.isArray(rows) || rows.length !== 1 || rows[0].user_id !== user.id) return reply(403,"Your account is not approved to submit bookings.");
   } catch { return reply(503,"Unable to verify booking access. No booking was sent."); }
+  }
 
   let data;
   try {
@@ -61,7 +77,7 @@ async function handle(req) {
   }
   if (!sites.has(booking.site)) return reply(400,"Choose a valid site.");
   if (!kinds.has(booking.bookedFor)) return reply(400,"Choose a valid booking type.");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email)) return reply(400,"Enter a valid email address.");
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(booking.email)) return reply(400,"Enter a valid email address.");
 
   let flow;
   try {
