@@ -11,7 +11,7 @@ async function validTeamKey(key) {
   for (let i = 0; i < teamKeyDigest.length; i++) diff |= actual.charCodeAt(i) ^ teamKeyDigest.charCodeAt(i);
   return diff === 0;
 }
-const kinds = new Set(["Virtual", "Teleservice Tour", "Marketing Package"]);
+const kinds = new Set(["Virtual", "Teleservice Tour", "Marketing Package", "Ineligible Owner"]);
 const sites = new Set(["HHR", "MBO", "SBR", "SMR", "WBR"]);
 const expectedKeys = ["res", "marketer", "bookedFor", "tourId", "email", "site"];
 const limits = {res:64, marketer:100, bookedFor:40, tourId:64, email:254, site:3};
