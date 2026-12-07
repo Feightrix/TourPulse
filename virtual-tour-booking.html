@@ -58,9 +58,10 @@ body{height:auto;min-height:100vh}
 <section id="booking" hidden>
 <p class="eyebrow">Marketing • Tour tracking</p>
 <h1>Virtual Tour Booking</h1>
-<p class="intro">Enter the booking details below. All five fields are required.</p>
+<p class="intro">Enter the booking details below. All six fields are required.</p>
 <div class="notice" style="margin-bottom:18px"><strong>Excel booking tracker</strong> — Submit your booking to the shared Excel tracker. A confirmation receipt is sent through the booking workflow.</div>
 <form id="bookingForm" class="form-grid" method="post" autocomplete="off">
+<div><label for="site">Site <span class="required">*</span></label><select id="site" name="Site" required><option value="" selected disabled>Select site</option><option>HHR</option><option>MBO</option><option>SBR</option><option>SMR</option><option>WBR</option></select></div>
 <div class="pair">
 <div><label for="res">Res # <span class="required">*</span></label><input id="res" name="Res #" type="text" maxlength="64" required placeholder="Reservation number"></div>
 <div><label for="marketer">Marketer <span class="required">*</span></label><input id="marketer" name="Marketer" type="text" maxlength="100" required placeholder="Full name"></div>
@@ -128,7 +129,7 @@ $('bookingForm').addEventListener('submit',async event=>{
  if($('bookingButton').disabled)return;
  for(const id of ['res','marketer','tourId','email']) $(id).value=$(id).value.trim();
  if(!$('bookingForm').reportValidity())return;
- const booking={res:$('res').value,marketer:$('marketer').value,bookedFor:$('booked').value,tourId:$('tourId').value,email:$('email').value};
+ const booking={site:$('site').value,res:$('res').value,marketer:$('marketer').value,bookedFor:$('booked').value,tourId:$('tourId').value,email:$('email').value};
  const button=$('bookingButton'),message=$('bookingMessage');
  message.hidden=true;
  button.disabled=true;button.textContent='Submitting…';$('signOut').disabled=true;
