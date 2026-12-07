@@ -63,8 +63,6 @@ async function handle(req) {
   if (!kinds.has(booking.bookedFor)) return reply(400,"Choose a valid booking type.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email)) return reply(400,"Enter a valid email address.");
 
-  // Keep writes paused until the Excel Site column and Power Automate mapping are confirmed.
-  if (Deno.env.get("TOUR_BOOKING_SITE_READY") !== "true") return reply(503,"Site tracking is being configured. No booking was sent.");
   let flow;
   try {
     flow = new URL(Deno.env.get("TOUR_BOOKING_FLOW_URL") || "");
