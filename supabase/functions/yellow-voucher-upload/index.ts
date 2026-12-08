@@ -94,9 +94,24 @@ async function handle(req) {
   if(req.method==="OPTIONS") return reply(200,"Preflight");
   if(!await authorized(req.headers.get("x-tourpulse-booking-key"))) return reply(403,"Open the valid private TourPulse booking link.");
   const flow=getFlow();
-  if(req.method==="GET") return reply(200,flow?"Upload connection is configured.":"Yellow upload connection is not configured.",{ready:!!flow,sheet:"Yellow"});
+  // Keep real uploads disabled until the user's source workbook has been mapped.
+  const importEnabled = false;
+  if(req.method==="GET") {
+    const connected=!!flow;
+    if(connected && !importEnabled && new URL(req.url).searchParams.get("verify")==="1") {
+      try {
+        // Synthetic connection check: does not contain a workbook or customer data.
+        const r=await fetch(flow.href,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({sheet:"Yellow",fileName:"connection-check.xlsx",fileContent:""}),redirect:"error",signal:AbortSignal.timeout(35000)});
+        const result=await r.json().catch(()=>null);
+        const verified=r.status===409&&result?.success===false&&result?.sheet==="Yellow"&&result?.rowsImported===0;
+        return reply(200,verified?"Yellow connection verified; source mapping pending.":"Yellow workflow connection could not be verified.",{connected,verified,ready:false,sheet:"Yellow"});
+      } catch {return reply(200,"Yellow workflow connection could not be verified.",{connected,verified:false,ready:false,sheet:"Yellow"});}
+    }
+    return reply(200,connected?"Yellow workflow configured; source mapping pending.":"Yellow upload connection is not configured.",{connected,ready:connected&&importEnabled,sheet:"Yellow"});
+  }
   if(req.method!=="POST") return reply(405,"Method not allowed.");
   if(!flow) return reply(503,"The Yellow worksheet connection is not configured. No file was sent.");
+  if(!importEnabled) return reply(409,"The Yellow import is awaiting source file mapping. No file was sent.");
   if(req.headers.get("content-type")!=="application/octet-stream") return reply(415,"Select an Excel .xlsx file.");
   let fileName;
   try { fileName=decodeURIComponent(req.headers.get("x-tourpulse-file-name")||""); } catch {return reply(400,"Invalid file name.");}
