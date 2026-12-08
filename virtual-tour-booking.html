@@ -62,7 +62,7 @@ body{height:auto;min-height:100vh}
 <div><label for="site">Site <span class="required">*</span></label><select id="site" name="Site" required><option value="" selected disabled>Select site</option><option>HHR</option><option>MBO</option><option>SBR</option><option>SMR</option><option>WBR</option></select></div>
 <div class="pair">
 <div><label for="res">Res # <span class="required">*</span></label><input id="res" name="Res #" type="text" maxlength="64" required placeholder="Reservation number"></div>
-<div><label for="marketer">Marketer <span class="required">*</span></label><input id="marketer" name="Marketer" type="text" maxlength="100" required placeholder="Full name"></div>
+<div><label for="marketer">Marketer <span class="required">*</span></label><select id="marketer" name="Marketer" required disabled><option value="" selected disabled>Select site first</option></select><p id="marketerStatus" class="message" role="status" hidden></p><button id="retryRoster" class="linkbutton" type="button" hidden>Retry marketer list</button></div>
 </div>
 <div><label for="booked">Booked for <span class="required">*</span></label><select id="booked" name="Booked for" required><option value="" selected disabled>Select booking type</option><option>Virtual</option><option>Teleservice Tour</option><option>Marketing Package</option><option>Ineligible Owner</option></select></div>
 <div><label for="tourId">Tour ID <span class="required">*</span></label><input id="tourId" name="Tour ID" type="text" maxlength="64" required placeholder="Enter tour ID"></div>
@@ -104,11 +104,54 @@ async function checkLink(){
   $('account').textContent='Team booking link';show('booking');return true;
  }catch{$('deniedMessage').textContent='Unable to verify the booking link. Refresh or reopen the link from your manager.';show('denied');return false;}
 }
+const rosterUrl=SUPABASE_URL+'/functions/v1/tour-booking-roster';
+let roster=null,rosterLoading=false,rosterFailed=false;
+function renderMarketers(){
+ const site=$('site').value,select=$('marketer'),status=$('marketerStatus'),retry=$('retryRoster');
+ const previous=select.value;
+ const entry=roster?.[site];
+ const placeholder=!site?'Select site first':rosterLoading?'Loading marketers…':entry?'Select marketer':'Marketer list unavailable';
+ select.replaceChildren(new Option(placeholder,'',true,true));
+ select.options[0].disabled=true;
+ select.disabled=!entry;
+ retry.hidden=!rosterFailed;
+ status.hidden=!rosterFailed;
+ status.textContent=rosterFailed?'Unable to load the marketer list. Retry before submitting.':'';
+ if(!entry)return;
+ select.add(new Option(entry.manager+' (Manager)',entry.manager));
+ for(const name of entry.marketers)select.add(new Option(name,name));
+ if([entry.manager,...entry.marketers].includes(previous))select.value=previous;
+}
+async function loadRoster(){
+ if(rosterLoading||$('booking').hidden)return;
+ rosterLoading=true;rosterFailed=false;renderMarketers();
+ try{
+  const r=await fetch(rosterUrl,{headers:{apikey:SUPABASE_ANON_KEY,'x-tourpulse-booking-key':teamKey},cache:'no-store',signal:AbortSignal.timeout(12000)});
+  const result=await r.json();
+  if(!r.ok||result?.success!==true||!result.roster)throw Error('Invalid roster');
+  const sites=Array.from($('site').options,o=>o.value).filter(Boolean);
+  for(const site of sites){
+   const entry=result.roster[site];
+   if(!entry||typeof entry.manager!=='string'||!entry.manager.trim()||!Array.isArray(entry.marketers)||!entry.marketers.every(name=>typeof name==='string'&&name.trim()))throw Error('Invalid roster');
+  }
+  roster=result.roster;
+ }catch{roster=null;rosterFailed=true;}
+ finally{rosterLoading=false;renderMarketers();}
+}
+$('site').addEventListener('change',()=>{ $('marketer').value='';renderMarketers(); });
+$('retryRoster').addEventListener('click',loadRoster);
 $('bookingForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const button=$('bookingButton'),message=$('bookingMessage');
  if(button.disabled||$('booking').hidden)return;
- for(const id of ['res','marketer','tourId','email']) $(id).value=$(id).value.trim();
+ for(const id of ['res','tourId','email']) $(id).value=$(id).value.trim();
+ const entry=roster?.[$('site').value];
+ if(!entry||![entry.manager,...entry.marketers].includes($('marketer').value)){
+  if(rosterFailed){message.textContent='Unable to load the marketer list. Retry before submitting.';message.style.color='#b91c1c';message.hidden=false;}
+  else if(rosterLoading){message.textContent='Please wait for the marketer list to finish loading.';message.style.color='#b91c1c';message.hidden=false;}
+  else $('bookingForm').reportValidity();
+  return;
+ }
  if(!$('bookingForm').reportValidity())return;
  const booking={site:$('site').value,res:$('res').value,marketer:$('marketer').value,bookedFor:$('booked').value,tourId:$('tourId').value,email:$('email').value};
  message.hidden=true;button.disabled=true;button.textContent='Submitting…';
@@ -126,6 +169,7 @@ $('bookingForm').addEventListener('submit',async event=>{
   const result=await response.json().catch(()=>null);
   if(response.status===200&&result?.success===true){
    $('bookingForm').reset();
+   renderMarketers();
    showMessage('Booking successfully recorded in Excel. Check your inbox for the confirmation receipt.');
   }else{
    uncertain=result?.uncertain===true||(response.status>=500&&typeof result?.success!=='boolean');
@@ -194,7 +238,7 @@ $('yellowForm').addEventListener('submit',async event=>{
   yellowBusy=false;$('yellowFile').disabled=yellowUncertain;updateYellowButton();
  }
 });
-checkLink().then(valid=>{if(valid)checkYellowConnection();});
+checkLink().then(valid=>{if(valid){loadRoster();checkYellowConnection();}});
 </script>
 </body>
 </html>
