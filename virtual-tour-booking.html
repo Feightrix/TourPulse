@@ -152,10 +152,11 @@ function yellowMessage(message,error=false){
 }
 async function checkYellowConnection(){
  try{
-  const response=await fetch(yellowUrl,{headers:yellowHeaders,cache:'no-store',signal:AbortSignal.timeout(12000)});
+  const verify=new URLSearchParams(location.search).get('verifyYellow')==='1';
+  const response=await fetch(yellowUrl+(verify?'?verify=1':''),{headers:yellowHeaders,cache:'no-store',signal:AbortSignal.timeout(verify?45000:12000)});
   const result=await response.json();
   yellowReady=response.ok&&result.ready===true&&result.sheet==='Yellow';
-  $('yellowConnection').textContent=yellowReady?'Connected to the Yellow upload workflow. Excel .xlsx files only (up to 5 MB).':'Yellow upload connection is pending. You can select a file, but it will not be sent until the import workflow is connected.';
+  $('yellowConnection').textContent=yellowReady?'Connected to the Yellow upload workflow. Excel .xlsx files only (up to 5 MB).':result.connected===true?(verify?(result.verified===true?'Yellow connection verified. Uploads are disabled until source-file mapping is complete.':'Yellow workflow configured, but the connection check failed. No file will be sent.'):'Yellow workflow configured. Uploads are disabled until source-file mapping is complete.'):'Yellow upload connection is pending. You can select a file, but it will not be sent until the import workflow is connected.';
  }catch{
   yellowReady=false;
   $('yellowConnection').textContent='Yellow upload connection is not available yet. No file will be sent.';
