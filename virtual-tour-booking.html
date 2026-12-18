@@ -15,6 +15,14 @@ body{height:auto;min-height:100vh}
 .vtb .topbar{padding-bottom:18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
 .vtb h1{margin:8px 0;font-size:clamp(25px,5vw,32px);line-height:1.15;letter-spacing:-.7px}
 .vtb p{line-height:1.55}
+.vtb .form-tabs{display:flex;gap:4px;margin:20px 0 0;padding:5px;border:1px solid var(--border);border-radius:999px;background:#f1f5f9}
+.vtb .form-tab{flex:1;min-width:0;border:0;border-radius:999px;padding:12px 9px;font:inherit;font-size:14px;font-weight:800;line-height:1.2;color:#475569;background:transparent;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
+.vtb .form-tab:hover{color:#096673}
+.vtb .form-tab[aria-selected="true"]{background:#117d8c;color:#fff;box-shadow:0 2px 6px #0f172a1a}
+.vtb .form-tab:focus-visible{outline:3px solid #0aa6b555;outline-offset:2px}
+.vtb .form-tab[aria-selected="true"]:hover{color:#fff}
+.vtb .form-panel{padding-top:2px}
+.vtb .submit[data-pending]:disabled{cursor:not-allowed}
 .vtb .intro{margin:0 0 22px;color:var(--muted);font-size:14px}
 .vtb .eyebrow{font-size:11px;letter-spacing:1.6px;font-weight:800;color:#117d8c;text-transform:uppercase;margin:20px 0 9px}
 .vtb .form-grid{display:grid;gap:16px}
@@ -44,10 +52,15 @@ body{height:auto;min-height:100vh}
 <div id="checking" class="notice" role="status">Checking access…</div>
 <section id="denied" hidden><p class="eyebrow">Private booking link</p><h1>Access not available</h1><p class="intro" id="deniedMessage">Open your team's private TourPulse booking link. Contact your manager if you need it.</p></section>
 <section id="booking" hidden>
+<div class="form-tabs" role="tablist" aria-label="Select submission form">
+<button type="button" class="form-tab" id="bookingTab" role="tab" aria-selected="true" aria-controls="bookingPanel">Virtual Tour Booking</button>
+<button type="button" class="form-tab" id="nqTab" role="tab" aria-selected="false" aria-controls="nqPanel" tabindex="-1">NQ Credit</button>
+</div>
+<section id="bookingPanel" class="form-panel" role="tabpanel" aria-labelledby="bookingTab">
 <p class="eyebrow">Marketing • Tour tracking</p>
 <h1>Virtual Tour Booking</h1>
 <p class="intro">Enter the booking details below. All six fields are required.</p>
-<div class="notice" style="margin-bottom:18px"><strong>Excel booking tracker</strong> — Submit your booking to the shared Excel tracker. A confirmation receipt is sent through the booking workflow.</div>
+<div class="notice" style="margin-bottom:18px"><strong>Destination: Green worksheet</strong> — Submit your booking to the shared Excel tracker. A confirmation receipt is sent through the booking workflow.</div>
 <form id="bookingForm" class="form-grid" method="post" autocomplete="off">
 <div><label for="site">Site <span class="required">*</span></label><select id="site" name="Site" required><option value="" selected disabled>Select site</option><option>HHR</option><option>MBO</option><option>SBR</option><option>SMR</option><option>WBR</option></select></div>
 <div class="pair">
@@ -61,6 +74,23 @@ body{height:auto;min-height:100vh}
 <div class="notice" id="bookingMessage" role="status" hidden></div>
 </form>
 </section>
+<section id="nqPanel" class="form-panel" role="tabpanel" aria-labelledby="nqTab" hidden>
+<p class="eyebrow">Marketing • Credit requests</p>
+<h1>NQ Credit</h1>
+<p class="intro">Prepare an NQ credit request.</p>
+<div class="notice" style="margin-bottom:18px"><strong>Planned destination: NQ Credit worksheet</strong> — This form is being configured. NQ Credit submissions are not yet enabled.</div>
+<form id="nqForm" class="form-grid" autocomplete="off">
+<div><label for="nqSite">Site</label><select id="nqSite" name="Site"><option value="" selected disabled>Select site</option><option>HHR</option><option>MBO</option><option>SBR</option><option>SMR</option><option>WBR</option></select></div>
+<div class="pair">
+<div><label for="nqRes">Res #</label><input id="nqRes" name="Res #" type="text" maxlength="64" placeholder="Reservation number"></div>
+<div><label for="nqMarketer">Marketer</label><select id="nqMarketer" name="Marketer" disabled><option value="" selected disabled>Select site first</option></select><p id="nqMarketerStatus" class="message" role="status" hidden></p><button id="nqRetryRoster" class="linkbutton" type="button" hidden>Retry marketer list</button></div>
+</div>
+<div><label for="nqTourId">Tour ID</label><input id="nqTourId" name="Tour ID" type="text" maxlength="64" placeholder="Enter tour ID"></div>
+<div><label for="nqEmail">Email</label><input id="nqEmail" name="Email" type="email" maxlength="254" placeholder="name@example.com"></div>
+<button class="submit" type="button" disabled data-pending>Submission not enabled</button>
+</form>
+</section>
+</section>
 <noscript><p class="notice">JavaScript is required to submit a booking securely.</p></noscript>
 <p class="foot">Internal marketing tool • TourPulse</p>
 </section>
@@ -71,6 +101,29 @@ const SUPABASE_URL = "https://mqiofvksgipmowyfjqjn.supabase.co";
 const $=id=>document.getElementById(id);
 const teamKey=new URLSearchParams(location.hash.slice(1)).get('key')||'';
 const teamKeyDigest='0382fc3c7fd988d7e6b79985ebc61dfb4cc6a153ccffefa476f4ea02a83728f3';
+const tabs=[{tab:'bookingTab',panel:'bookingPanel'},{tab:'nqTab',panel:'nqPanel'}];
+function selectForm(index,focus=false){
+ tabs.forEach(({tab,panel},i)=>{
+  const active=i===index;
+  $(tab).setAttribute('aria-selected',String(active));
+  $(tab).tabIndex=active?0:-1;
+  $(panel).hidden=!active;
+ });
+ if(focus)$(tabs[index].tab).focus();
+}
+tabs.forEach(({tab},i)=>{
+ $(tab).addEventListener('click',()=>selectForm(i));
+ $(tab).addEventListener('keydown',event=>{
+  let index;
+  if(event.key==='ArrowRight')index=(i+1)%tabs.length;
+  else if(event.key==='ArrowLeft')index=(i+tabs.length-1)%tabs.length;
+  else if(event.key==='Home')index=0;
+  else if(event.key==='End')index=tabs.length-1;
+  else return;
+  event.preventDefault();selectForm(index,true);
+ });
+});
+$('nqForm').addEventListener('submit',event=>event.preventDefault());
 const sections=['checking','denied','booking'];
 function show(id){sections.forEach(key=>$(key).hidden=key!==id);}
 async function checkLink(){
@@ -85,7 +138,11 @@ async function checkLink(){
 const rosterUrl=SUPABASE_URL+'/functions/v1/tour-booking-roster';
 let roster=null,rosterLoading=false,rosterFailed=false;
 function renderMarketers(){
- const site=$('site').value,select=$('marketer'),status=$('marketerStatus'),retry=$('retryRoster');
+ renderRosterSelect('site','marketer','marketerStatus','retryRoster');
+ renderRosterSelect('nqSite','nqMarketer','nqMarketerStatus','nqRetryRoster');
+}
+function renderRosterSelect(siteId,marketerId,statusId,retryId){
+ const site=$(siteId).value,select=$(marketerId),status=$(statusId),retry=$(retryId);
  const previous=select.value;
  const entry=roster?.[site];
  const placeholder=!site?'Select site first':rosterLoading?'Loading marketers…':entry?'Select marketer':'Marketer list unavailable';
@@ -118,10 +175,12 @@ async function loadRoster(){
 }
 $('site').addEventListener('change',()=>{ $('marketer').value='';renderMarketers(); });
 $('retryRoster').addEventListener('click',loadRoster);
+$('nqSite').addEventListener('change',()=>{ $('nqMarketer').value='';renderMarketers(); });
+$('nqRetryRoster').addEventListener('click',loadRoster);
 $('bookingForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const button=$('bookingButton'),message=$('bookingMessage');
- if(button.disabled||$('booking').hidden)return;
+ if(button.disabled||$('booking').hidden||$('bookingPanel').hidden)return;
  for(const id of ['res','tourId','email']) $(id).value=$(id).value.trim();
  const entry=roster?.[$('site').value];
  if(!entry||![entry.manager,...entry.marketers].includes($('marketer').value)){
