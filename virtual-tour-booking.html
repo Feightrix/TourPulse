@@ -39,6 +39,20 @@ body{height:auto;min-height:100vh}
 .vtb .foot{font-size:12px;color:var(--muted);text-align:center;margin:20px 0 0}
 .vtb .account{font-size:12px;font-weight:700;color:#117d8c}
 .vtb .linkbutton{background:none;border:0;text-decoration:underline;color:#117d8c;font:inherit;cursor:pointer;padding:8px}
+.vtb .image-label{display:flex;align-items:baseline;gap:6px;font-size:13px;font-weight:750;margin:0 0 7px}
+.vtb .image-label small{font-weight:500;color:var(--muted)}
+.vtb .image-drop{display:grid;justify-items:center;gap:8px;padding:18px 14px;border:1.5px dashed #94a3b8;background:#f8fafc;border-radius:12px;text-align:center;min-width:0;transition:background .15s,border-color .15s}
+.vtb .image-drop:focus-within,.vtb .image-drop.is-dragging{border-color:#117d8c;background:#effaf9}
+.vtb .image-drop:focus-visible{outline:3px solid #0aa6b533;outline-offset:2px}
+.vtb .image-drop p{margin:0;font-size:13px;color:#475569}
+.vtb .image-drop .image-title{font-weight:750;color:#0f172a}
+.vtb .image-action{min-height:36px;border:1px solid #117d8c;border-radius:8px;background:#fff;color:#096673;font:inherit;font-size:13px;font-weight:750;padding:7px 14px;cursor:pointer}
+.vtb .image-action:disabled{opacity:.5;cursor:not-allowed}
+.vtb .image-preview{margin-top:10px;border:1px solid #cbd5e1;border-radius:12px;padding:10px;display:flex;gap:12px;align-items:center;min-width:0;background:#fff}
+.vtb .image-preview img{width:80px;height:64px;border-radius:7px;object-fit:contain;background:#f1f5f9}
+.vtb .image-meta{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.vtb .image-meta p{margin:2px 0;color:#64748b;font-size:12px}
+.vtb .image-error{margin:6px 0 0;color:#b91c1c;font-size:13px;line-height:1.5}
 @media(max-width:480px){.vtb.wrap{padding:14px 10px}.vtb .panel{padding:18px}.vtb .pair{grid-template-columns:1fr;gap:16px}}
 </style>
 </head>
@@ -86,6 +100,23 @@ body{height:auto;min-height:100vh}
 <div><label for="nqMarketer">Marketer <span class="required">*</span></label><select id="nqMarketer" name="Marketer" disabled required><option value="" selected disabled>Select site first</option></select><p id="nqMarketerStatus" class="message" role="status" hidden></p><button id="nqRetryRoster" class="linkbutton" type="button" hidden>Retry marketer list</button></div>
 </div>
 <div><label for="nqEmail">Email <span class="required">*</span></label><input id="nqEmail" name="Email" type="email" maxlength="254" placeholder="name@example.com" required></div>
+<div id="nqImageField" hidden>
+<div class="image-label" id="nqImageLabel">Supporting image <small>(optional)</small></div>
+<div class="image-drop" id="nqImageDrop" tabindex="0" aria-labelledby="nqImageLabel" aria-describedby="nqImageHelp">
+<p class="image-title">Paste a screenshot or drop an image</p>
+<p>Use Ctrl+V (Windows) or Cmd+V (Mac)</p>
+<button class="image-action" id="nqImageChoose" type="button">Choose image</button>
+<input id="nqImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<p id="nqImageHelp">PNG, JPG or WebP · Up to 4 MB · 1 image</p>
+</div>
+<div class="image-preview" id="nqImagePreview" hidden>
+<img id="nqImageThumb" alt="Attached image preview">
+<div class="image-meta"><strong id="nqImageName"></strong><p id="nqImageSize"></p></div>
+<button class="image-action" id="nqImageRemove" type="button">Remove</button>
+</div>
+<p class="image-error" id="nqImageError" role="alert" hidden></p>
+<p class="message" style="margin:6px 0 0">Stored in work OneDrive. The Credit worksheet will contain a View image link.</p>
+</div>
 <button class="submit" id="nqButton" type="submit" disabled data-pending>Checking submission availability…</button>
 <div class="notice" id="nqMessage" role="status" hidden></div>
 <button type="button" class="linkbutton" id="nqRetryConnection" hidden>Retry connection</button>
@@ -220,7 +251,71 @@ $('bookingForm').addEventListener('submit',async event=>{
  }
 });
 const nqUrl=SUPABASE_URL+'/functions/v1/tour-nq-credit';
-let nqReady=false,nqBusy=false,nqUncertain=false;
+let nqReady=false,nqBusy=false,nqUncertain=false,nqImagesEnabled=false;
+const nqAllowedImages=new Set(['image/png','image/jpeg','image/webp']);
+const nqMaxImageBytes=4*1024*1024;
+let nqAttachment=null,nqPreviewUrl='';
+function nqImageError(message=''){
+ const error=$('nqImageError');error.textContent=message;error.hidden=!message;
+}
+function updateNqImageControls(){
+ $('nqImageChoose').disabled=nqBusy||nqUncertain||!nqImagesEnabled;
+ $('nqImageRemove').disabled=nqBusy||nqUncertain||!nqImagesEnabled;
+ $('nqImageFile').disabled=nqBusy||nqUncertain||!nqImagesEnabled;
+}
+function canAttachNqImage(){
+ return nqImagesEnabled&&!nqBusy&&!nqUncertain&&!$('booking').hidden&&!$('nqPanel').hidden;
+}
+function clearNqImage(){
+ if(nqPreviewUrl)URL.revokeObjectURL(nqPreviewUrl);
+ nqPreviewUrl='';nqAttachment=null;$('nqImageFile').value='';
+ $('nqImageThumb').removeAttribute('src');$('nqImagePreview').hidden=true;
+ $('nqImageName').textContent='';$('nqImageSize').textContent='';nqImageError();
+}
+function attachNqImage(file){
+ if(!canAttachNqImage()||!file)return;
+ if(!nqAllowedImages.has(file.type)){nqImageError('Choose a PNG, JPG or WebP image.');return;}
+ if(!file.size||file.size>nqMaxImageBytes){nqImageError('Choose an image that is 4 MB or smaller.');return;}
+ clearNqImage();nqAttachment=file;nqPreviewUrl=URL.createObjectURL(file);
+ $('nqImageThumb').src=nqPreviewUrl;$('nqImageName').textContent=file.name||'Pasted screenshot';
+ $('nqImageSize').textContent=file.size>=1024*1024?(file.size/1024/1024).toFixed(2)+' MB':Math.max(1,Math.round(file.size/1024))+' KB';
+ $('nqImagePreview').hidden=false;
+}
+$('nqImageChoose').addEventListener('click',()=>{if(canAttachNqImage())$('nqImageFile').click();});
+$('nqImageRemove').addEventListener('click',()=>{if(canAttachNqImage())clearNqImage();});
+$('nqImageFile').addEventListener('change',event=>{
+ const file=event.target.files?.[0]; event.target.value=''; if(file)attachNqImage(file);
+});
+document.addEventListener('paste',event=>{
+ if(!canAttachNqImage()||!event.clipboardData)return;
+ const file=Array.from(event.clipboardData.items||[]).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();
+ if(!file)return;
+ event.preventDefault();attachNqImage(file);
+});
+const nqDrop=$('nqImageDrop');
+nqDrop.addEventListener('dragover',event=>{
+ if(canAttachNqImage()&&Array.from(event.dataTransfer?.types||[]).includes('Files')){
+  event.preventDefault();event.dataTransfer.dropEffect='copy';nqDrop.classList.add('is-dragging');
+ }
+});
+nqDrop.addEventListener('dragleave',()=>nqDrop.classList.remove('is-dragging'));
+nqDrop.addEventListener('drop',event=>{
+ nqDrop.classList.remove('is-dragging');
+ if(!canAttachNqImage())return;
+ const files=event.dataTransfer?.files;
+ if(!files?.length)return;
+ event.preventDefault();
+ if(files.length!==1){nqImageError('Attach one image at a time.');return;}
+ attachNqImage(files[0]);
+});
+function readNqImage(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onerror=()=>reject(Error('Image could not be read'));
+  reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+  reader.readAsDataURL(file);
+ });
+}
 function showNqMessage(text,error=false){
  const message=$('nqMessage');
  message.textContent=text;message.hidden=false;message.style.color=error?'#b91c1c':'#117d8c';
@@ -234,7 +329,9 @@ async function checkNqConnection(){
   const response=await fetch(nqUrl,{headers:{apikey:SUPABASE_ANON_KEY,'x-tourpulse-booking-key':teamKey},cache:'no-store',signal:AbortSignal.timeout(12000)});
   const result=await response.json().catch(()=>null);
   nqReady=response.status===200&&result?.success===true&&result?.configured===true;
- }catch{nqReady=false;}
+  nqImagesEnabled=nqReady&&result?.imageUploads===true;
+ }catch{nqReady=false;nqImagesEnabled=false;}
+ $('nqImageField').hidden=!nqImagesEnabled;updateNqImageControls();
  button.disabled=!nqReady;button.textContent=nqReady?'Submit NQ Credit':'Submission unavailable';
  if(!nqReady){showNqMessage('The NQ Credit connection is not available. Please retry or contact management.',true);$('nqRetryConnection').hidden=false;}
 }
@@ -253,12 +350,17 @@ $('nqForm').addEventListener('submit',async event=>{
  }
  if(!$('nqForm').reportValidity())return;
  const credit={site:$('nqSite').value,res:$('nqRes').value,marketer:$('nqMarketer').value,email:$('nqEmail').value};
- $('nqMessage').hidden=true;nqBusy=true;button.disabled=true;button.textContent='Submitting…';
+ if(nqAttachment&&!nqImagesEnabled){showNqMessage('Image upload is unavailable. Retry the connection before submitting.',true);return;}
+ $('nqMessage').hidden=true;nqBusy=true;updateNqImageControls();button.disabled=true;button.textContent='Submitting…';
  try{
+  if(nqAttachment){
+   try{credit.imageBase64=await readNqImage(nqAttachment);credit.imageType=nqAttachment.type;}
+   catch{showNqMessage('The image could not be read. Remove it and attach it again.',true);return;}
+  }
   const response=await fetch(nqUrl,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,'x-tourpulse-booking-key':teamKey},body:JSON.stringify(credit),signal:AbortSignal.timeout(125000)});
   const result=await response.json().catch(()=>null);
   if(response.status===200&&result?.success===true){
-   $('nqForm').reset();renderMarketers();
+   $('nqForm').reset();clearNqImage();renderMarketers();
    showNqMessage('NQ Credit request successfully recorded in Excel. Check your inbox for the confirmation receipt.');
   }else{
    nqUncertain=result?.uncertain===true||(response.status>=500&&typeof result?.success!=='boolean');
@@ -267,7 +369,7 @@ $('nqForm').addEventListener('submit',async event=>{
  }catch{
   nqUncertain=true;showNqMessage('Connection interrupted. Check the Credit worksheet before refreshing or submitting again.',true);
  }finally{
-  nqBusy=false;button.disabled=nqUncertain||!nqReady;button.textContent=nqUncertain?'Check Excel before retrying':'Submit NQ Credit';
+  nqBusy=false;updateNqImageControls();button.disabled=nqUncertain||!nqReady;button.textContent=nqUncertain?'Check Excel before retrying':'Submit NQ Credit';
  }
 });
 checkLink().then(valid=>{if(valid){loadRoster();checkNqConnection();}});
