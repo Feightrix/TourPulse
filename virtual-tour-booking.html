@@ -77,16 +77,18 @@ body{height:auto;min-height:100vh}
 <section id="nqPanel" class="form-panel" role="tabpanel" aria-labelledby="nqTab" hidden>
 <p class="eyebrow">Marketing • Credit requests</p>
 <h1>NQ Credit</h1>
-<p class="intro">Prepare an NQ credit request.</p>
-<div class="notice" style="margin-bottom:18px"><strong>Planned destination: NQ Credit worksheet</strong> — This form is being configured. NQ Credit submissions are not yet enabled.</div>
-<form id="nqForm" class="form-grid" autocomplete="off">
-<div><label for="nqSite">Site</label><select id="nqSite" name="Site"><option value="" selected disabled>Select site</option><option>HHR</option><option>MBO</option><option>SBR</option><option>SMR</option><option>WBR</option></select></div>
+<p class="intro">Submit an NQ credit request for tracking.</p>
+<div class="notice" style="margin-bottom:18px"><strong>Destination: Credit worksheet</strong> — Submit your request to the shared Excel tracker. A confirmation receipt is sent through the NQ Credit workflow.</div>
+<form id="nqForm" class="form-grid" method="post" autocomplete="off">
+<div><label for="nqSite">Site <span class="required">*</span></label><select id="nqSite" name="Site" required><option value="" selected disabled>Select site</option><option>HHR</option><option>MBO</option><option>SBR</option><option>SMR</option><option>WBR</option></select></div>
 <div class="pair">
-<div><label for="nqRes">Res #</label><input id="nqRes" name="Res #" type="text" maxlength="64" placeholder="Reservation number"></div>
-<div><label for="nqMarketer">Marketer</label><select id="nqMarketer" name="Marketer" disabled><option value="" selected disabled>Select site first</option></select><p id="nqMarketerStatus" class="message" role="status" hidden></p><button id="nqRetryRoster" class="linkbutton" type="button" hidden>Retry marketer list</button></div>
+<div><label for="nqRes">Res # <span class="required">*</span></label><input id="nqRes" name="Res #" type="text" maxlength="64" placeholder="Reservation number" required></div>
+<div><label for="nqMarketer">Marketer <span class="required">*</span></label><select id="nqMarketer" name="Marketer" disabled required><option value="" selected disabled>Select site first</option></select><p id="nqMarketerStatus" class="message" role="status" hidden></p><button id="nqRetryRoster" class="linkbutton" type="button" hidden>Retry marketer list</button></div>
 </div>
-<div><label for="nqEmail">Email</label><input id="nqEmail" name="Email" type="email" maxlength="254" placeholder="name@example.com"></div>
-<button class="submit" type="button" disabled data-pending>Submission not enabled</button>
+<div><label for="nqEmail">Email <span class="required">*</span></label><input id="nqEmail" name="Email" type="email" maxlength="254" placeholder="name@example.com" required></div>
+<button class="submit" id="nqButton" type="submit" disabled data-pending>Checking submission availability…</button>
+<div class="notice" id="nqMessage" role="status" hidden></div>
+<button type="button" class="linkbutton" id="nqRetryConnection" hidden>Retry connection</button>
 </form>
 </section>
 </section>
@@ -122,7 +124,6 @@ tabs.forEach(({tab},i)=>{
   event.preventDefault();selectForm(index,true);
  });
 });
-$('nqForm').addEventListener('submit',event=>event.preventDefault());
 const sections=['checking','denied','booking'];
 function show(id){sections.forEach(key=>$(key).hidden=key!==id);}
 async function checkLink(){
@@ -218,7 +219,58 @@ $('bookingForm').addEventListener('submit',async event=>{
   button.disabled=uncertain;button.textContent=uncertain?'Check Excel before retrying':'Submit booking';
  }
 });
-checkLink().then(valid=>{if(valid)loadRoster();});
+const nqUrl=SUPABASE_URL+'/functions/v1/tour-nq-credit';
+let nqReady=false,nqBusy=false,nqUncertain=false;
+function showNqMessage(text,error=false){
+ const message=$('nqMessage');
+ message.textContent=text;message.hidden=false;message.style.color=error?'#b91c1c':'#117d8c';
+}
+async function checkNqConnection(){
+ if(nqBusy||nqUncertain||$('booking').hidden)return;
+ const button=$('nqButton');
+ nqReady=false;button.disabled=true;button.textContent='Checking submission availability…';
+ $('nqRetryConnection').hidden=true;$('nqMessage').hidden=true;
+ try{
+  const response=await fetch(nqUrl,{headers:{apikey:SUPABASE_ANON_KEY,'x-tourpulse-booking-key':teamKey},cache:'no-store',signal:AbortSignal.timeout(12000)});
+  const result=await response.json().catch(()=>null);
+  nqReady=response.status===200&&result?.success===true&&result?.configured===true;
+ }catch{nqReady=false;}
+ button.disabled=!nqReady;button.textContent=nqReady?'Submit NQ Credit':'Submission unavailable';
+ if(!nqReady){showNqMessage('The NQ Credit connection is not available. Please retry or contact management.',true);$('nqRetryConnection').hidden=false;}
+}
+$('nqRetryConnection').addEventListener('click',checkNqConnection);
+$('nqForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=$('nqButton');
+ if(!nqReady||nqBusy||nqUncertain||button.disabled||$('booking').hidden||$('nqPanel').hidden)return;
+ for(const id of ['nqRes','nqEmail'])$(id).value=$(id).value.trim();
+ const entry=roster?.[$('nqSite').value];
+ if(!entry||![entry.manager,...entry.marketers].includes($('nqMarketer').value)){
+  if(rosterFailed)showNqMessage('Unable to load the marketer list. Retry before submitting.',true);
+  else if(rosterLoading)showNqMessage('Please wait for the marketer list to finish loading.',true);
+  else showNqMessage('Choose a marketer assigned to the selected site.',true);
+  return;
+ }
+ if(!$('nqForm').reportValidity())return;
+ const credit={site:$('nqSite').value,res:$('nqRes').value,marketer:$('nqMarketer').value,email:$('nqEmail').value};
+ $('nqMessage').hidden=true;nqBusy=true;button.disabled=true;button.textContent='Submitting…';
+ try{
+  const response=await fetch(nqUrl,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,'x-tourpulse-booking-key':teamKey},body:JSON.stringify(credit),signal:AbortSignal.timeout(125000)});
+  const result=await response.json().catch(()=>null);
+  if(response.status===200&&result?.success===true){
+   $('nqForm').reset();renderMarketers();
+   showNqMessage('NQ Credit request successfully recorded in Excel. Check your inbox for the confirmation receipt.');
+  }else{
+   nqUncertain=result?.uncertain===true||(response.status>=500&&typeof result?.success!=='boolean');
+   showNqMessage(nqUncertain?'NQ Credit was not confirmed. Check the Credit worksheet before retrying.':result?.message||'NQ Credit could not be submitted.',true);
+  }
+ }catch{
+  nqUncertain=true;showNqMessage('Connection interrupted. Check the Credit worksheet before refreshing or submitting again.',true);
+ }finally{
+  nqBusy=false;button.disabled=nqUncertain||!nqReady;button.textContent=nqUncertain?'Check Excel before retrying':'Submit NQ Credit';
+ }
+});
+checkLink().then(valid=>{if(valid){loadRoster();checkNqConnection();}});
 </script>
 </body>
 </html>
