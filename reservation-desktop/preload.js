@@ -1,0 +1,9 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('tracker', Object.freeze({
+  initialize: () => ipcRenderer.invoke('tracker:initialize'),
+  authenticate: pin => ipcRenderer.invoke('tracker:authenticate', pin),
+  submit: (site, reservation, requestId) => ipcRenderer.invoke('tracker:submit', {site, reservation, requestId}),
+  selectSite: site => ipcRenderer.invoke('tracker:site', site),
+  disconnect: () => ipcRenderer.invoke('tracker:disconnect'),
+  minimize: () => ipcRenderer.invoke('tracker:hide')
+}));
