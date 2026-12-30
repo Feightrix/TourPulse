@@ -1,6 +1,6 @@
 {
   "name": "tourpulse-reservation-tracker",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Standalone TourPulse reservation entry for MBO and SBR",
   "main": "main.js",
@@ -22,8 +22,31 @@
     "appId": "com.f8.tourpulse.reservationtracker",
     "productName": "TourPulse Reservation Tracker",
     "artifactName": "TourPulse-Reservation-Tracker-Setup-${version}-${arch}.${ext}",
-    "files": ["main.js", "preload.js", "renderer.js", "validation.js", "index.html", "config.json"],
-    "win": {"target": [{"target":"nsis","arch":["x64"]}]},
-    "nsis": {"oneClick":true,"perMachine":false,"allowElevation":false,"createDesktopShortcut":false,"createStartMenuShortcut":true,"runAfterFinish":true}
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "validation.js",
+      "index.html",
+      "config.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
+    }
   }
 }

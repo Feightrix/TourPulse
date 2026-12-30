@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>TourPulse — Reservation Tracker</title>
+<link rel="icon" href="favicon.ico">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:light;--ink:#18354a;--muted:#617783;--line:#dce7ec;--teal:#0aa6b5;--teal-dark:#117d8c;--navy:#183b53;--surface:#fff;--bg:#f3f7f9;--good:#148263}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px "Segoe UI",Arial,sans-serif}button,input,select{font:inherit}button,a,select{touch-action:manipulation}a{color:inherit;text-decoration:none}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.top{background:white;border-bottom:1px solid var(--line)}.top-inner{max-width:1440px;margin:auto;padding:17px 28px;display:flex;align-items:center;gap:12px}.logo{height:40px;width:40px;border-radius:13px;background:linear-gradient(130deg,var(--teal),var(--teal-dark));display:grid;place-items:center;color:white;font-size:23px;font-weight:800}.brand{font-size:21px;font-weight:750;letter-spacing:-.8px}.sub{font-size:10px;color:var(--muted);font-weight:650;letter-spacing:.06em;text-transform:uppercase}.top-actions{display:flex;align-items:center;gap:10px;margin-left:auto}.back{padding:10px 12px;border-radius:9px;color:var(--teal-dark);font-size:12px;font-weight:700}.back:hover{background:#eaf7f8}
+main{max-width:1440px;margin:auto;padding:26px 28px 36px}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px}.hero h1{font-size:clamp(23px,3vw,32px);font-weight:720;letter-spacing:-.8px;margin:0 0 6px}.hero p{color:var(--muted);font-size:13px;margin:0}.status{display:flex;gap:8px;align-items:center;white-space:nowrap;font-size:12px;color:var(--muted);font-weight:600}.live-dot{width:8px;height:8px;background:#aebdc6;border-radius:50%;flex:none}.status.live .live-dot{background:#18a379;box-shadow:0 0 0 4px #ddf4e9}.status.error .live-dot{background:#d44d4b}.status.error{color:#b52329}
+.controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;background:white;border:1px solid var(--line);border-radius:15px;padding:16px;margin-bottom:18px;box-shadow:0 4px 12px rgba(22,53,74,.035)}
+.field{display:grid;gap:7px;min-width:0}.field label{font-size:11px;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.055em}.field.site{min-width:215px;flex:1}.field.date{flex:0 1 150px}select,input{height:40px;border-radius:9px;border:1px solid #cbdce3;background:white;color:var(--ink);min-width:0;padding:0 10px;width:100%;font-weight:600}.preset{height:40px;border:1px solid #c5dfe2;background:#edf7f8;color:var(--teal-dark);border-radius:9px;padding:0 13px;font-size:12px;font-weight:750;white-space:nowrap}.refresh{height:40px;border:0;background:var(--teal-dark);color:white;border-radius:9px;padding:0 17px;font-weight:700;white-space:nowrap}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:18px}.card{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 4px 14px rgba(22,53,74,.035);min-width:0;overflow:hidden}.stat{padding:19px 20px 17px;border-top:4px solid var(--teal)}.stat:nth-child(2){border-top-color:#178b78}.stat:nth-child(3){border-top-color:#829aae}.stat-label{color:var(--muted);font-size:11px;font-weight:750;letter-spacing:.07em;text-transform:uppercase}.stat-value{font-size:39px;margin:10px 0 2px;line-height:1.1;letter-spacing:-1.2px;font-weight:730;font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2.65fr);gap:18px;align-items:start}.card-head{padding:17px 19px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}.card-head h2{font-size:17px;letter-spacing:-.2px;margin:0;font-weight:730}.card-head span{color:var(--muted);font-size:12px}.ranking{padding:8px 16px 12px}.rank{border-bottom:1px solid #edf2f4;padding:13px 3px}.rank:last-child{border-bottom:none}.rank-title{display:flex;justify-content:space-between;gap:7px;font-size:13px;font-weight:700}.rank-id{font-size:11px;color:var(--muted);margin-top:2px}.bar{height:6px;margin-top:9px;background:#edf3f5;border-radius:20px;overflow:hidden}.bar i{display:block;background:linear-gradient(90deg,var(--teal),#77ced0);height:100%;border-radius:20px}.log-filter{display:flex;flex-wrap:wrap;gap:10px;padding:13px 18px;border-bottom:1px solid var(--line);background:#fcfefe}.log-filter .field{flex:1;min-width:140px}.log-filter input{font-weight:500}.table-wrap{overflow:auto}.table{border-collapse:collapse;width:100%;text-align:left;min-width:510px}.table th{padding:12px 18px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;background:#f6fafb;font-weight:750;white-space:nowrap}.table td{padding:13px 18px;border-top:1px solid #edf2f4;vertical-align:middle;font-size:13px}.table td.res{font:700 14px "Segoe UI",Arial,sans-serif;letter-spacing:.65px;font-variant-numeric:tabular-nums}.name{font-weight:650}.emp{font-size:11px;color:var(--muted);margin-top:2px}.empty{padding:23px 18px!important;text-align:center;color:var(--muted);font-size:13px}.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}.pager-buttons{display:flex;gap:8px}.pager button{background:white;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--teal-dark);font-weight:700}.notice{padding:16px;border:1px solid #e9c7c6;background:#fff4f4;color:#a93535;border-radius:12px;margin:0 0 18px;line-height:1.5;font-size:13px}.hidden{display:none!important}.foot{margin-top:19px;text-align:right;color:#8195a0;font-size:11px;font-weight:650}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.ranking{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 22px}.controls{gap:9px}.field.site{flex-basis:100%}}
+@media(max-width:550px){main{padding:20px 13px}.top-inner{padding:13px}.hero{align-items:flex-start;flex-direction:column}.top-actions{gap:0}.back{padding:7px}.metrics{gap:8px}.stat{padding:14px 9px}.stat-label{font-size:10px;letter-spacing:0}.stat-value{font-size:28px}.field.date{flex:1;min-width:116px}.controls{padding:12px}.preset,.refresh{flex:1}.ranking{grid-template-columns:1fr}.card-head{padding:15px}.table th,.table td{padding-left:12px;padding-right:12px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-inner">
+  <div class="logo" aria-hidden="true">↗</div><div><div class="brand">TourPulse</div><div class="sub">Management</div></div>
+  <nav class="top-actions"><a class="back" href="choose-calc.html">‹ Back to TourPulse</a></nav>
+</div></header>
+<main>
+  <div class="hero"><div><h1>Reservation Tracker</h1><p>Reservation entries and marketer attribution</p></div>
+    <div class="status" id="status" role="status"><span class="live-dot"></span><span id="statusText">Connecting to TourPulse…</span></div>
+  </div>
+  <div id="notice" class="notice hidden" role="alert"></div>
+  <div id="workspace" class="hidden">
+    <section class="controls" aria-label="Dashboard filters">
+      <div class="field site"><label for="site">Site</label><select id="site"></select></div>
+      <div class="field date"><label for="start">From</label><input type="date" id="start"></div>
+      <div class="field date"><label for="end">Through</label><input type="date" id="end"></div>
+      <button id="today" class="preset" type="button">Today</button>
+      <button id="month" class="preset" type="button">Month to date</button>
+      <button id="refresh" class="refresh" type="button">Refresh</button>
+    </section>
+    <section class="metrics" aria-label="Reservation totals">
+      <div class="card stat"><div class="stat-label">Reservations logged</div><div class="stat-value" id="total">—</div></div>
+      <div class="card stat"><div class="stat-label">Active marketers</div><div class="stat-value" id="active">—</div></div>
+      <div class="card stat"><div class="stat-label">Matching records</div><div class="stat-value" id="filtered">—</div></div>
+    </section>
+    <div class="layout">
+      <section class="card"><div class="card-head"><h2>By marketer</h2><span>Selected dates</span></div><div class="ranking" id="ranking"><div class="empty">Loading…</div></div></section>
+      <section class="card"><div class="card-head"><h2>Reservation log</h2><span>Eastern time</span></div>
+        <div class="log-filter">
+          <div class="field"><label for="marketer">Marketer</label><select id="marketer"><option value="">All marketers</option></select></div>
+          <div class="field"><label for="search">Reservation number</label><input id="search" inputmode="numeric" type="search" placeholder="Search by number" autocomplete="off"></div>
+        </div>
+        <div class="table-wrap"><table class="table"><thead><tr><th scope="col">Reservation</th><th scope="col">Marketer</th><th scope="col">Logged at</th></tr></thead><tbody id="rows"><tr><td class="empty" colspan="3">Loading reservations…</td></tr></tbody></table></div>
+        <div class="pager"><span id="pageInfo">—</span><div class="pager-buttons"><button id="prev" type="button" disabled>Previous</button><button id="next" type="button" disabled>Next</button></div></div>
+      </section>
+    </div>
+  </div>
+  <div class="foot">Powered by F8</div>
+</main>
+<script src="js/reservation-dashboard.js"></script>
+</body>
+</html>

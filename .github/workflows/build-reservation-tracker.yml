@@ -21,6 +21,8 @@ jobs:
       - name: Install dependencies
         working-directory: reservation-desktop
         run: npm install
+      - name: Validate dashboard logic
+        run: node --test tests/reservation-dashboard.test.js
       - name: Validate
         working-directory: reservation-desktop
         run: npm run check
@@ -49,7 +51,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: TourPulse-Reservation-Tracker-Windows-Preview
+          name: TourPulse-Reservation-Tracker-Windows
           path: reservation-desktop/dist/TourPulse-Reservation-Tracker-Setup-*.exe
           if-no-files-found: error
           retention-days: 30
