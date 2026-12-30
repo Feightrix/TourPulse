@@ -8,16 +8,27 @@ class Node {
   append(...xs){this.children.push(...xs)}
   replaceChildren(...xs){this.children=xs;if(this.tag==='select')this.value=xs[0]?.value||''}
   addEventListener(name,cb){this.events[name]=cb}
+  setAttribute(name,value){this[name]=value}
+  showModal(){this.open=true}
+  close(){this.open=false}
 }
-function fixture({denied=false}={}){
-  const ids=['statusText','status','notice','total','active','filtered','ranking','rows','pageInfo','prev','next','start','end','site','search','marketer','refresh','workspace','today','month','exportExcel','exportStatus'];
-  const dom=Object.fromEntries(ids.map(i=>[i,new Node(['site','marketer'].includes(i)?'select':'div')]));
+function fixture({denied=false,manageError=false}={}){
+  const ids=['statusText','status','notice','total','active','filtered','ranking','rows','pageInfo','prev','next','start','end','site','search','marketer','refresh','workspace','today','month','exportExcel','exportStatus','clearPeriod','managementStatus','manageDialog','manageTitle','manageDetails','manageReassign','manageEmployee','manageWarning','manageClear','manageClearText','manageError','manageCancel','manageConfirm'];
+  const dom=Object.fromEntries(ids.map(i=>[i,new Node(['site','marketer','manageEmployee'].includes(i)?'select':'div')]));
   const calls=[],downloads=[];
-  const data={site_key:'myrtle-beach-oceanfront',total:1,active_marketers:1,filtered_total:1,marketers:[{employee_id:'000123',marketer_name:'Demo Marketer',reservation_count:1}],entries:[{reservation_number:'001234',employee_id:'000123',marketer_name:'Demo Marketer',logged_at:'2026-12-29T16:30:00Z',id:'test'}]};
-  const sb={auth:{getSession:async()=>({data:{session:{user:{id:'test'}}}}),onAuthStateChange:()=>{}},rpc:async(name,args)=>{
+  const data={site_key:'myrtle-beach-oceanfront',total:1,active_marketers:1,filtered_total:1,marketers:[{employee_id:'000123',marketer_name:'Demo Marketer',reservation_count:1}],entries:[{reservation_number:'001234',employee_id:'000123',marketer_name:'Demo Marketer',logged_at:'2026-12-29T16:30:00Z',id:'test',revision:0}]};
+  const sb={auth:{getSession:async()=>({data:{session:{user:{id:'test',revision:0}}}}),onAuthStateChange:()=>{}},rpc:async(name,args)=>{
     calls.push({name,args});
     if(name==='tp_get_reservation_tracker_sites_v1')return denied?{error:{message:'Manager access required'}}:{data:[{site_key:'myrtle-beach-oceanfront',site_name:'Myrtle Beach Oceanfront'},{site_key:'south-beach',site_name:'South Beach Resort'}]};
     if(name==='tp_export_reservation_tracker_v1')return {data:{site_key:args.p_site_key,start_date:args.p_start,end_date:args.p_end,total:121,entries:Array.from({length:121},(_,i)=>({...data.entries[0],reservation_number:String(i).padStart(6,'0'),site_key:args.p_site_key}))}};
+    if(name==='tp_manage_reservation_tracker_v1'){
+      if(args.p_action==='roster')return {data:{site_key:args.p_site_key,marketers:[{employee_id:'000123',marketer_name:'Demo Marketer'},{employee_id:'000456',marketer_name:'Another Marketer'}]}};
+      if(args.p_action==='preview_clear')return {data:{site_key:args.p_site_key,start_date:args.p_start,end_date:args.p_end,count:121,token:'test-snapshot'}};
+      if(manageError)return {error:{message:'Reservation changed.'}};
+      if(args.p_action==='reassign'){data.entries[0].employee_id=args.p_employee_id;data.entries[0].marketer_name='Another Marketer';data.entries[0].revision++;}
+      else{data.entries=[];data.total=0;data.active_marketers=0;data.filtered_total=0;data.marketers=[];}
+      return {data:{ok:true,count:args.p_action==='clear'?121:1}};
+    }
     return {data:{...data,site_key:args.p_site_key}};
   }};
   const ctx={window:{supabase:{createClient:()=>sb},TourPulseReservationXlsx:{download:data=>{downloads.push(data);return data.total}}},document:{getElementById:i=>dom[i],createElement:t=>new Node(t),hidden:false},localStorage:{getItem:()=>null,setItem:()=>{}},location:{replace:()=>{}},Option:function(text,value){return new Node('option',text,value)},Intl,Date,console,setTimeout,clearTimeout,setInterval:()=>1,clearInterval:()=>{}};
@@ -66,4 +77,59 @@ test('invalid date range prevents export',async()=>{
   assert.equal(calls.length,2);
   assert.equal(downloads.length,0);
   assert.match(dom.exportStatus.textContent,/valid site and date range/);
+});
+
+const actions=dom=>dom.rows.children[0].children[3].children[0].children;
+test('reassign lists other active marketers, confirms exact entry and revision, then refreshes',async()=>{
+  const {dom,calls}=fixture();await wait();
+  await actions(dom)[0].events.click();
+  assert.equal(dom.manageDialog.open,true);
+  assert.equal(dom.manageEmployee.children.length,2);
+  assert.equal(dom.manageConfirm.disabled,true);
+  dom.manageEmployee.value='000456';dom.manageEmployee.events.change();
+  assert.equal(dom.manageConfirm.disabled,false);
+  await dom.manageConfirm.events.click();
+  const mutation=calls.find(c=>c.args?.p_action==='reassign');
+  assert.equal(mutation.args.p_entry_id,'test');
+  assert.equal(mutation.args.p_expected_revision,0);
+  assert.equal(mutation.args.p_employee_id,'000456');
+  assert.equal(dom.manageDialog.open,false);
+  assert.match(dom.managementStatus.textContent,/reassigned/);
+  assert.equal(dom.rows.children[0].children[1].children[1].textContent,'#000456');
+});
+test('remove requires confirmation; cancel never mutates; confirmed removal refreshes totals',async()=>{
+  const {dom,calls}=fixture();await wait();
+  await actions(dom)[1].events.click();
+  dom.manageCancel.events.click();
+  assert.equal(calls.some(c=>c.args?.p_action==='remove'),false);
+  await actions(dom)[1].events.click();
+  assert.equal(dom.manageConfirm.disabled,false);
+  await dom.manageConfirm.events.click();
+  assert.equal(calls.find(c=>c.args?.p_action==='remove').args.p_entry_id,'test');
+  assert.equal(dom.total.textContent,'0');
+  assert.match(dom.managementStatus.textContent,/removed/);
+});
+test('clear date range previews all records and requires CLEAR plus exact snapshot',async()=>{
+  const {dom,calls}=fixture();await wait();
+  dom.search.value='001234';dom.marketer.value='000123';
+  await dom.clearPeriod.events.click();
+  assert.match(dom.manageWarning.textContent,/121 reservations/);
+  assert.equal(dom.manageConfirm.disabled,true);
+  dom.manageClearText.value='clear';dom.manageClearText.events.input();
+  assert.equal(dom.manageConfirm.disabled,true);
+  dom.manageClearText.value='CLEAR';dom.manageClearText.events.input();
+  assert.equal(dom.manageConfirm.disabled,false);
+  await dom.manageConfirm.events.click();
+  const clear=calls.find(c=>c.args?.p_action==='clear');
+  assert.deepEqual(Object.keys(clear.args).sort(),['p_action','p_end','p_site_key','p_start','p_token']);
+  assert.equal(clear.args.p_token,'test-snapshot');
+  assert.match(dom.managementStatus.textContent,/121 reservations cleared/);
+});
+test('server-side stale edit denial does not report success',async()=>{
+  const {dom}=fixture({manageError:true});await wait();
+  await actions(dom)[1].events.click();await dom.manageConfirm.events.click();
+  assert.equal(dom.manageDialog.open,true);
+  assert.match(dom.manageError.textContent,/Reservation changed/);
+  assert.equal(dom.manageConfirm.disabled,true);
+  assert.equal(dom.total.textContent,'1');
 });
