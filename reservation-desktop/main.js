@@ -1,11 +1,11 @@
 const {app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, safeStorage} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
+const {createIdentityStore} = require('./identity-store');
 const {SITES, employeeId, reservationNumber, verifiedEmployee} = require('./validation');
 const config = require('./config.json');
 const iconData = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABpklEQVR4nO2bTXbCMAyERV8vUK4atmURtuWq6RHKyq8m8Y8cxxrZ0ezgEVvzZSSycIhMplPrUnPx1/fP31GF1Or3cdvlpfgiTaZjKoHB/mEPxtfigPjgLNSjeSJe3VkAvZp3ytWfBNC7eaeUjyiAUcw7xfwEAYxm3inkizUER9YGwKh332ntzxKALgCtNwCjx9/J92kJQGy6zBMt84TYeiNxAL5xDRDgLYCGIAoAbTYkeALQUgEAmQwxABrjT6QkAUgZAIlNOPFHtcjpE/CJLoCjknRc78+itZsnoDbarVsD1gKhO4WYAxAA3JhKAGkKQOvDjy+1QzAGr3TI5STeAkcbqNXuBBwR7+v9uVlnmacopBbwVD4ISc4OUQDa4k8kBOAI463giSVAsq9LtHsIShbeci+VQ1BSBgBdAFE64q1bTQUApFQDkBi0agD4ZiX/Yd5OUp7lfADR/ylSNQlAyQD4H/YeOe9Nvk9LALoAtDYARm+DtT9LQOjLUVMQ8hVNwGgQYn6SLTAKhJSP7AzoHUKuftYQ7BUCp257b7BmI00wek2pCa0XqiGOXBGt6i4AAAAASUVORK5CYII=';
-const EMP = employeeId(os.userInfo().username);
+let EMP = null, identityStore = null;
 const DEMO = !app.isPackaged && process.argv.includes('--demo');
 let win, tray, quitting = false, session = null, refreshing = null;
 let selection = null;
@@ -17,22 +17,11 @@ function storedSite() {
 }
 function deleteSession() {
   session = null;
-  try { fs.unlinkSync(savedPath('session.bin')); } catch {}
-}
-function persistSession() {
-  if (!safeStorage.isEncryptionAvailable() || process.platform !== 'win32') return false;
-  try {
-    const value = safeStorage.encryptString(JSON.stringify({emp:EMP, refresh:session.refresh_token}));
-    fs.writeFileSync(savedPath('session.bin'), value);
-    return true;
-  } catch { return false; }
+  identityStore?.forgetSession();
 }
 function restoreToken() {
-  if (!EMP || process.platform !== 'win32' || !safeStorage.isEncryptionAvailable()) return null;
-  try {
-    const data = JSON.parse(safeStorage.decryptString(fs.readFileSync(savedPath('session.bin'))));
-    return data.emp === EMP && typeof data.refresh === 'string' ? data.refresh : null;
-  } catch { return null; }
+  const saved=identityStore?.readSession();
+  return EMP && saved?.emp===EMP ? saved.refresh : null;
 }
 async function request(route, body, token) {
   const res = await fetch(config.url + route, {
@@ -47,13 +36,16 @@ async function request(route, body, token) {
   }
   return data;
 }
-function setSession(data) {
-  if (!data?.access_token || !data?.refresh_token || !verifiedEmployee(data.user, EMP)) {
+function setSession(data, expectedEmployee = EMP) {
+  if (!data?.access_token || !data?.refresh_token || !verifiedEmployee(data.user, expectedEmployee)) {
     deleteSession();
-    throw Error('The TourPulse account does not match this Windows employee.');
+    throw Error('The verified TourPulse account does not match the entered employee ID.');
   }
+  EMP=expectedEmployee;
   session = {...data, expiresAt: Date.now() + Number(data.expires_in || 3600)*1000};
-  return persistSession();
+  const rememberedId=identityStore?.rememberEmployee(EMP);
+  const rememberedSession=identityStore?.rememberSession(EMP,session.refresh_token);
+  return {rememberedId:!!rememberedId||!!rememberedSession,rememberedSession:!!rememberedSession};
 }
 function authenticatedInfo() {
   return {employeeId:EMP, linked: !!session, name: session?.user?.user_metadata?.first_name || null, site: selection, demo:false};
@@ -93,12 +85,16 @@ handle('tracker:initialize', async () => {
   }
   return authenticatedInfo();
 });
-handle('tracker:authenticate', async pin => {
-  if (!EMP) throw Error('A six-digit Windows employee ID is required.');
+handle('tracker:authenticate', async ({employeeId:enteredId,pin} = {}) => {
+  const emp=employeeId(enteredId);
+  if (!emp) throw Error('Enter your six-digit employee ID using numbers only.');
   if (!/^\d{4}$/.test(String(pin))) throw Error('Enter your four-digit TourPulse PIN.');
-  const data = await request('/auth/v1/token?grant_type=password', {email:EMP+'@f8.local', password:'F8-'+EMP+'-'+pin});
-  const remembered = setSession(data);
-  return {...authenticatedInfo(), warning: remembered ? null : 'Secure storage unavailable. You will need to link again after restarting.'};
+  if(session)throw Error('Change employee before linking another account.');
+  const data = await request('/auth/v1/token?grant_type=password', {email:emp+'@f8.local', password:'F8-'+emp+'-'+pin});
+  const remembered = setSession(data,emp);
+  return {...authenticatedInfo(), warning: remembered.rememberedSession ? null :
+    remembered.rememberedId ? 'Employee ID saved. You may need your PIN again after restarting.' :
+    'This profile could not securely save your sign-in. Enter your employee ID again on restart.'};
 });
 handle('tracker:site', async site => {
   if (!SITES[site]) throw Error('Choose MBO or SBR.');
@@ -130,8 +126,10 @@ handle('tracker:submit', async ({site, reservation, requestId} = {}) => {
 });
 handle('tracker:disconnect', async () => {
   // Remove the locally remembered authentication token; don't change other devices.
-  deleteSession();
-  return {linked:false};
+  if(!identityStore?.forgetIdentity())throw Error('Could not remove the saved employee identity. Please retry.');
+  session=null;
+  EMP=null;
+  return {linked:false,employeeId:null};
 });
 handle('tracker:hide', async () => { win.hide(); return {}; });
 
@@ -142,7 +140,7 @@ function showWindow() {
 }
 function createWindow() {
   win = new BrowserWindow({
-    width:380, height:480, resizable:false, show:false, title:'TourPulse Reservation Tracker',
+    width:380, height:520, resizable:false, show:false, title:'TourPulse Reservation Tracker',
     icon:nativeImage.createFromBuffer(Buffer.from(iconData,'base64')), autoHideMenuBar:true,
     webPreferences:{preload:path.join(__dirname,'preload.js'), contextIsolation:true, nodeIntegration:false, sandbox:true}
   });
@@ -158,6 +156,9 @@ else {
   app.on('before-quit',()=>{quitting=true});
   app.on('window-all-closed',()=>{});
   app.whenReady().then(()=>{
+    identityStore=createIdentityStore(app.getPath('userData'),process.platform==='win32'?safeStorage:null);
+    // Support upgrades from 1.0: a previously encrypted, verified employee ID can be restored.
+    EMP=DEMO?null:(identityStore.readEmployee()||identityStore.readSession()?.emp||null);
     selection = DEMO ? null : storedSite();
     createWindow();
     tray = new Tray(nativeImage.createFromBuffer(Buffer.from(iconData,'base64')).resize({width:32,height:32}));

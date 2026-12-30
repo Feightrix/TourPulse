@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {employeeId, reservationNumber, verifiedEmployee} = require('./validation');
-test('preserves zero-prefixed six-digit Windows IDs and rejects generic accounts', () => {
+test('preserves zero-prefixed six-digit employee IDs and rejects nonnumeric values', () => {
   assert.equal(employeeId('001234'), '001234');
   assert.equal(employeeId('Administrator'), null);
   assert.equal(employeeId('1234567'), null);
@@ -15,7 +15,7 @@ test('SBR validates seven digits and rejects other sites', () => {
   assert.throws(() => reservationNumber('south-beach','123456'));
   assert.throws(() => reservationNumber('elsewhere','1234567'));
 });
-test('TourPulse user must match the OS account', () => {
+test('TourPulse user must match the entered employee ID', () => {
   assert.equal(verifiedEmployee({id:'u',email:'001234@f8.local'},'001234'),true);
   assert.equal(verifiedEmployee({id:'u',email:'001235@f8.local'},'001234'),false);
   assert.equal(verifiedEmployee({id:'u',email:'001234@f8.local'},null),false);

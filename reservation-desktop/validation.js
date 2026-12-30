@@ -2,8 +2,8 @@ const SITES = Object.freeze({
   'myrtle-beach-oceanfront': {label: 'MBO', digits: 6},
   'south-beach': {label: 'SBR', digits: 7}
 });
-function employeeId(username) {
-  const id = String(username || '').trim();
+function employeeId(value) {
+  const id = typeof value === 'string' ? value : '';
   return /^\d{6}$/.test(id) ? id : null;
 }
 function reservationNumber(site, value) {
@@ -15,6 +15,6 @@ function reservationNumber(site, value) {
   return number;
 }
 function verifiedEmployee(user, id) {
-  return !!id && !!user?.id && String(user.email || '').toLowerCase() === id + '@f8.local';
+  return employeeId(id) === id && !!id && !!user?.id && String(user.email || '').toLowerCase() === id + '@f8.local';
 }
 module.exports = {SITES, employeeId, reservationNumber, verifiedEmployee};

@@ -1,6 +1,6 @@
 {
   "name": "tourpulse-reservation-tracker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Standalone TourPulse reservation entry for MBO and SBR",
   "main": "main.js",
@@ -10,7 +10,7 @@
     "configure": "node prepare-config.js",
     "prestart": "npm run configure",
     "start": "electron .",
-    "check": "node --check main.js && node --check preload.js && node --check renderer.js && node --test validation.test.js",
+    "check": "node --check main.js && node --check preload.js && node --check renderer.js && node --check identity-store.js && node --test validation.test.js identity-store.test.js renderer.test.js",
     "predist": "npm run configure",
     "dist": "electron-builder --win nsis"
   },
@@ -27,6 +27,7 @@
       "preload.js",
       "renderer.js",
       "validation.js",
+      "identity-store.js",
       "index.html",
       "config.json"
     ],

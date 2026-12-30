@@ -1,23 +1,45 @@
 const $ = id => document.getElementById(id);
 const api = window.tracker;
 const digits = {'myrtle-beach-oceanfront':6,'south-beach':7};
-let site = null, linked = false, busy = false, requestId = null, requestKey = null, demo = false;
+let site = null, linked = false, busy = false, requestId = null, requestKey = null, demo = false, authenticating = false;
 function message(text='', type='') { $('message').textContent=text; $('message').className='message '+type; }
+function updateAuth(){
+  const valid=/^[0-9]{6}$/.test($('emp').value)&&/^[0-9]{4}$/.test($('pin').value);
+  $('linkBtn').disabled=authenticating||!valid;
+  $('emp').disabled=authenticating;
+  $('pin').disabled=authenticating;
+}
+function numericField(id,limit){
+  const field=$(id);
+  field.addEventListener('beforeinput',event=>{
+    if(event.data==null||String(event.inputType||'').startsWith('delete'))return;
+    const next=field.value.slice(0,field.selectionStart)+event.data+field.value.slice(field.selectionEnd);
+    if(!/^[0-9]*$/.test(next)||next.length>limit){event.preventDefault();message('Use exactly '+limit+' digits.','error');}
+  });
+  field.addEventListener('paste',event=>{
+    const pasted=event.clipboardData?.getData('text')||'';
+    const next=field.value.slice(0,field.selectionStart)+pasted+field.value.slice(field.selectionEnd);
+    if(!/^[0-9]*$/.test(next)||next.length>limit){event.preventDefault();message('Use exactly '+limit+' digits.','error');}
+  });
+  field.addEventListener('input',()=>{message();updateAuth();});
+}
 function showInfo(info) {
   linked=!!info.linked; demo=!!info.demo;
-  $('employee').textContent=info.employeeId ? 'Employee #'+info.employeeId : 'Windows employee ID not found';
-  $('name').textContent=info.name || 'Detected Windows account';
+  $('employee').textContent=info.employeeId ? 'Employee #'+info.employeeId : 'Employee sign-in';
+  $('name').textContent=linked?(info.name||'TourPulse account'):(info.employeeId?'Remembered employee ID':'Enter your TourPulse ID');
   $('connection').textContent=linked?'Linked':'Not linked';
   $('entry').classList.toggle('hidden',!linked);
-  $('link').classList.toggle('hidden',linked||!info.employeeId);
+  $('link').classList.toggle('hidden',linked);
   $('disconnect').classList.toggle('hidden',!linked||demo);
   $('demo').classList.toggle('hidden',!demo);
-  if (!info.employeeId) message('Sign into Windows with your six-digit employee ID.','error');
-  else if (info.warning) message(info.warning,'error');
-  if (linked && info.site) applySite(info.site);
-  else if (linked) { site=null; applySite(null); }
-  if (linked && site) $('reservation').focus();
-  else if (!linked && info.employeeId) $('pin').focus();
+  $('emp').value=info.employeeId||'';
+  $('pin').value='';
+  if(info.warning)message(info.warning,'error');
+  if(linked&&info.site)applySite(info.site);
+  else if(linked){site=null;applySite(null);}
+  updateAuth();
+  if(linked&&site)$('reservation').focus();
+  else if(!linked)$(info.employeeId?'pin':'emp').focus();
 }
 function applySite(value) {
   site=digits[value] ? value : null;
@@ -57,26 +79,40 @@ $('reservationForm').addEventListener('submit',async e=>{
   busy=true;update();message(demo?'Logging demo reservation…':'Sending to TourPulse…');
   try {
     const r=await api.submit(site,number,requestId);
-    if (!r.ok) throw Error(r.error || 'Reservation not confirmed.');
+    if(!r.ok){
+      if(r.linked===false){
+        const info=await api.initialize();
+        if(info.ok&&!info.linked){
+          $('reservation').value='';requestKey=null;requestId=null;
+          showInfo(info);
+          message('TourPulse sign-in expired. Link again and re-enter the reservation.','error');
+          return;
+        }
+      }
+      throw Error(r.error || 'Reservation not confirmed.');
+    }
     message(r.duplicate?'Reservation already logged. No duplicate added.':demo?'Demo reservation logged.':'Reservation '+number+' logged successfully.','success');
     $('reservation').value='';requestId=null;requestKey=null;
   }catch(e){message(e.message+' Your entry is retained for retry.','error');}
-  finally{busy=false;update();$('reservation').focus();}
+  finally{busy=false;update();if(linked)$('reservation').focus();}
 });
 async function authenticate(){
-  if($('linkBtn').disabled) return;
-  $('linkBtn').disabled=true; message('Verifying employee…');
+  if($('linkBtn').disabled||authenticating)return;
+  authenticating=true;updateAuth();message('Verifying employee…');
   try{
-    const r=await api.authenticate($('pin').value);
-    if(!r.ok) throw Error(r.error);
-    message(); showInfo(r);
+    const r=await api.authenticate($('emp').value,$('pin').value);
+    if(!r.ok)throw Error(r.error);
+    message();showInfo(r);
   }catch(e){message(e.message,'error');}
-  finally{$('pin').value='';$('linkBtn').disabled=false;}
+  finally{authenticating=false;$('pin').value='';updateAuth();if(!linked)$('pin').focus();}
 }
+numericField('emp',6);
+numericField('pin',4);
 $('linkBtn').addEventListener('click',authenticate);
+$('emp').addEventListener('keydown',e=>{if(e.key==='Enter'&&/^[0-9]{6}$/.test($('emp').value))$('pin').focus();});
 $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')authenticate();});
 $('disconnect').addEventListener('click',async()=>{
-  if(!confirm('Unlink TourPulse from this Windows account?'))return;
+  if(!confirm('Change employee? This removes the remembered ID and TourPulse sign-in from this Windows profile.'))return;
   const r=await api.disconnect();
   if(!r.ok){message(r.error,'error');return;}
   $('reservation').value='';requestId=null;requestKey=null;message();
