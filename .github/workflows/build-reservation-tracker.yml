@@ -1,0 +1,57 @@
+name: Build Reservation Tracker
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/reservation-tracker
+      - main
+    paths:
+      - 'reservation-desktop/**'
+      - '.github/workflows/build-reservation-tracker.yml'
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: reservation-desktop
+        run: npm install
+      - name: Validate dashboard logic
+        run: node --test tests/reservation-dashboard.test.js
+      - name: Validate
+        working-directory: reservation-desktop
+        run: npm run check
+      - name: Build standalone Windows installer
+        working-directory: reservation-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist
+      - name: Verify packaged app starts
+        shell: powershell
+        run: |
+          $exe = Join-Path $PWD 'reservation-desktop\dist\win-unpacked\TourPulse Reservation Tracker.exe'
+          if (!(Test-Path $exe)) { throw 'Tracker executable not found' }
+          $p = Start-Process -FilePath $exe -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            $p.Refresh()
+            if ($p.HasExited) { throw "Tracker exited unexpectedly: $($p.ExitCode)" }
+            $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+            $values = (Get-ItemProperty -Path $runKey).PSObject.Properties
+            if (!($values | Where-Object { "$($_.Value)" -like '*TourPulse Reservation Tracker.exe*' -and "$($_.Value)" -like '*--autostart*' })) {
+              throw 'Tracker startup registration was not found'
+            }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TourPulse-Reservation-Tracker-Windows
+          path: reservation-desktop/dist/TourPulse-Reservation-Tracker-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30
