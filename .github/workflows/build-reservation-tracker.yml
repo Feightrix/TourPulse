@@ -22,7 +22,7 @@ jobs:
         working-directory: reservation-desktop
         run: npm install
       - name: Validate dashboard logic
-        run: node --test tests/reservation-dashboard.test.js
+        run: node --test tests/reservation-dashboard.test.js tests/reservation-xlsx.test.js
       - name: Validate
         working-directory: reservation-desktop
         run: npm run check

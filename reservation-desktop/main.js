@@ -4,7 +4,7 @@ const path = require('node:path');
 const {createIdentityStore} = require('./identity-store');
 const {SITES, employeeId, reservationNumber, verifiedEmployee} = require('./validation');
 const config = require('./config.json');
-const iconData = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABpklEQVR4nO2bTXbCMAyERV8vUK4atmURtuWq6RHKyq8m8Y8cxxrZ0ezgEVvzZSSycIhMplPrUnPx1/fP31GF1Or3cdvlpfgiTaZjKoHB/mEPxtfigPjgLNSjeSJe3VkAvZp3ytWfBNC7eaeUjyiAUcw7xfwEAYxm3inkizUER9YGwKh332ntzxKALgCtNwCjx9/J92kJQGy6zBMt84TYeiNxAL5xDRDgLYCGIAoAbTYkeALQUgEAmQwxABrjT6QkAUgZAIlNOPFHtcjpE/CJLoCjknRc78+itZsnoDbarVsD1gKhO4WYAxAA3JhKAGkKQOvDjy+1QzAGr3TI5STeAkcbqNXuBBwR7+v9uVlnmacopBbwVD4ISc4OUQDa4k8kBOAI463giSVAsq9LtHsIShbeci+VQ1BSBgBdAFE64q1bTQUApFQDkBi0agD4ZiX/Yd5OUp7lfADR/ylSNQlAyQD4H/YeOe9Nvk9LALoAtDYARm+DtT9LQOjLUVMQ8hVNwGgQYn6SLTAKhJSP7AzoHUKuftYQ7BUCp257b7BmI00wek2pCa0XqiGOXBGt6i4AAAAASUVORK5CYII=';
+const logoPath = path.join(__dirname,'logo.png');
 let EMP = null, identityStore = null;
 const DEMO = !app.isPackaged && process.argv.includes('--demo');
 let win, tray, quitting = false, session = null, refreshing = null;
@@ -140,8 +140,8 @@ function showWindow() {
 }
 function createWindow() {
   win = new BrowserWindow({
-    width:380, height:520, resizable:false, show:false, title:'TourPulse Reservation Tracker',
-    icon:nativeImage.createFromBuffer(Buffer.from(iconData,'base64')), autoHideMenuBar:true,
+    width:380, height:565, resizable:false, show:false, title:'TourPulse Reservation Tracker',
+    icon:nativeImage.createFromPath(logoPath), autoHideMenuBar:true,
     webPreferences:{preload:path.join(__dirname,'preload.js'), contextIsolation:true, nodeIntegration:false, sandbox:true}
   });
   win.setMenu(null);
@@ -161,7 +161,7 @@ else {
     EMP=DEMO?null:(identityStore.readEmployee()||identityStore.readSession()?.emp||null);
     selection = DEMO ? null : storedSite();
     createWindow();
-    tray = new Tray(nativeImage.createFromBuffer(Buffer.from(iconData,'base64')).resize({width:32,height:32}));
+    tray = new Tray(nativeImage.createFromPath(logoPath).resize({width:32}));
     tray.setToolTip('TourPulse Reservation Tracker');
     tray.setContextMenu(Menu.buildFromTemplate([
       {label:'Open Reservation Tracker',click:showWindow},

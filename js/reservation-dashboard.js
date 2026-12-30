@@ -8,7 +8,7 @@ const PAGE_SIZE = 50;
 const fmt = new Intl.NumberFormat('en-US');
 const timeFormatter = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
 const clockFormatter = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'});
-let offset=0, sites=[], totalFiltered=0, generation=0, debounce=null, poll=null, loading=false;
+let offset=0, sites=[], totalFiltered=0, generation=0, debounce=null, poll=null, loading=false, exporting=false;
 
 function etDate(){
   const parts = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -95,6 +95,29 @@ async function load({clear=true}={}){
     notice(e.message||'Could not connect to TourPulse.');setStatus('Not synced','error');
   }finally{if(request===generation){loading=false;$('refresh').disabled=false;}}
 }
+function exportStatus(message,kind=''){
+  $('exportStatus').textContent=message;
+  $('exportStatus').className='export-note'+(kind?' '+kind:'');
+}
+async function exportExcel(){
+  if(exporting||!sites.length)return;
+  const site=$('site').value,start=$('start').value,end=$('end').value;
+  if(!sites.some(s=>s.site_key===site)||!start||!end||start>end||(Date.parse(end)-Date.parse(start))/86400000>366){
+    exportStatus('Choose a valid site and date range of up to 367 days.','error');return;
+  }
+  exporting=true;$('exportExcel').disabled=true;exportStatus('Preparing the full reservation log…');
+  try{
+    const {data,error}=await sb.rpc('tp_export_reservation_tracker_v1',{p_site_key:site,p_start:start,p_end:end});
+    if(!sites.length)return;
+    if(error)throw error;
+    if(!data||data.site_key!==site||data.start_date!==start||data.end_date!==end)throw Error('TourPulse returned an unexpected export.');
+    if(!window.TourPulseReservationXlsx)throw Error('Excel exporter is not available. Reload TourPulse and try again.');
+    const count=window.TourPulseReservationXlsx.download(data);
+    const code=site==='south-beach'?'SBR':'MBO';
+    exportStatus(fmt.format(count)+' '+code+' reservation'+(count===1?'':'s')+' exported for '+start+(start===end?'':' through '+end)+'.','success');
+  }catch(e){exportStatus(e.message||'Could not export reservations. Please try again.','error');}
+  finally{exporting=false;$('exportExcel').disabled=false;}
+}
 function filtersChanged({resetMarketer=false}={}){
   offset=0;if(resetMarketer)$('marketer').replaceChildren(new Option('All marketers',''));
   clearTimeout(debounce);debounce=null;load();
@@ -121,6 +144,7 @@ async function boot(){
   $('today').addEventListener('click',()=>{setRange(false);filtersChanged({resetMarketer:true})});
   $('month').addEventListener('click',()=>{setRange(true);filtersChanged({resetMarketer:true})});
   $('refresh').addEventListener('click',()=>load());
+  $('exportExcel').addEventListener('click',exportExcel);
   $('prev').addEventListener('click',()=>{offset=Math.max(0,offset-PAGE_SIZE);load()});
   $('next').addEventListener('click',()=>{if(offset+PAGE_SIZE<totalFiltered){offset+=PAGE_SIZE;load()}});
   await load();

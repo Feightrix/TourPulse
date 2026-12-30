@@ -16,3 +16,6 @@ if (!key.startsWith('sb_publishable_')) {
   if (payload.role !== 'anon') throw Error('Only an anon/publishable key is allowed');
 }
 fs.writeFileSync(path.join(__dirname, 'config.json'), JSON.stringify({url: url.replace(/\/$/,''), key}));
+
+// Use the exact same compass logo as the TourPulse web dashboard.
+fs.copyFileSync(path.join(__dirname,'../images/MTK-logo.png'),path.join(__dirname,'logo.png'));

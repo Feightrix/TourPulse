@@ -9,6 +9,12 @@ Separate Windows tray app from TourPulse Quick EOD. The reservation-only backend
 - Submissions are not represented as successful until acknowledged by TourPulse. Unconfirmed inputs remain on screen during the session. No reservation data is written to disk.
 - The client expects authenticated POST /rest/v1/rpc/tp_log_reservation_v1 with p_site_key, p_reservation_number, and p_request_id; the server must derive marketer from auth.uid() and return {ok:true,duplicate:boolean}. The tracker has independent enrollment and records, initially seeded from the active MBO/SBR roster. A marketer can select either site. Site managers can see all reservation entries for their assigned site; TourPulse admins can see both sites. The first successful submission wins attribution for that site/reservation number. Quick EOD remains unchanged.
 
+## Control export
+
+From the Reservation Tracker dashboard, select the site and date range (Today is selected by default), then click Export Excel. The .xlsx file contains every reservation in the selected site/date range regardless of the visible dashboard page or marketer/search filters. The six columns are Reservation Number, Marketer, Employee ID, Site, Logged Date (ET), and Logged Time (ET). Identifiers are stored as text to retain leading zeroes. The export respects manager/admin site permissions and refuses more than 10,000 rows rather than truncating. Nothing is automatically sent to Control.
+
+The web dashboard and desktop app use the existing TourPulse compass logo and teal palette.
+
 ## Development
 From the TourPulse repository:
 ```sh
@@ -29,4 +35,4 @@ Build on Windows:
 npm run dist
 ```
 
-The Windows CI workflow builds and smoke-tests an installer on the feature branch. The installer isn't code-signed, and Windows or company IT policy may require approval before installation.
+The Windows CI workflow builds and smoke-tests an installer on the feature branch and main. The installer isn't code-signed, and Windows or company IT policy may require approval before installation.
