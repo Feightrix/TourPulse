@@ -22,6 +22,8 @@ body{height:auto;min-height:100vh;background-attachment:fixed}button,input,selec
 .clear-period{height:40px;border:1px solid #e5b7b7;background:#fff8f8;color:#a92f35;border-radius:9px;padding:0 13px;font-weight:700;white-space:nowrap}.clear-period:hover:not(:disabled){background:#fce9e9}.row-actions{display:flex;gap:7px;justify-content:flex-end;white-space:nowrap}.row-action{font-size:12px;font-weight:700;padding:7px 9px;border-radius:8px;border:1px solid #cce4e7;color:var(--teal-dark);background:#f3fbfb}.row-action:hover{background:#e4f4f5}.row-action.remove{color:#b33b41;border-color:#f0d3d3;background:#fff8f8}.row-action.remove:hover{background:#fde9e9}.management-status{margin:0 0 14px;padding:12px 16px;border:1px solid #c6e7df;background:#f0fbf8;color:#117d66;border-radius:12px;font-size:13px}.management-status.error{border-color:#e9c7c6;background:#fff4f4;color:#a93535}
 .manage-dialog{position:fixed;margin:auto;width:min(440px,calc(100% - 30px));max-height:calc(100vh - 30px);overflow:auto;border:1px solid var(--line);border-radius:22px;padding:24px;color:var(--ink);background:linear-gradient(160deg,#f0fafb,#fff 50%);box-shadow:0 30px 80px rgba(2,6,23,.27)}.manage-dialog::backdrop{background:rgba(15,23,42,.47);backdrop-filter:blur(2px)}.manage-dialog h2{margin:0 0 10px;font-size:22px;font-weight:850;letter-spacing:-.4px}.manage-details{margin:0 0 15px;white-space:pre-line;color:var(--muted);line-height:1.5;font-size:13px}.manage-dialog .reservation-field{margin:16px 0}.manage-dialog .reservation-field label{text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink)}.manage-warning{font-size:13px;line-height:1.5;background:#fff3f3;color:#a93535;padding:12px;border:1px solid #edcdcd;border-radius:11px;margin:12px 0}.manage-error{font-size:13px;color:#a93535;line-height:1.4;margin:14px 0 0}.manage-buttons{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:22px}.manage-buttons button{height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);font-weight:750;background:white;color:var(--ink)}.manage-buttons button.confirm{background:linear-gradient(135deg,var(--teal),var(--teal-dark));color:white;border-color:transparent}.manage-buttons button.confirm.danger{background:#ad3037;border-color:#ad3037}
 @media(max-width:550px){.clear-period{flex:1}.manage-dialog{padding:18px}}
+.bulk-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 18px;border-bottom:1px solid var(--line);background:#f4fafb}.bulk-toolbar .selection-count{color:var(--teal-dark);font-size:12px;font-weight:800;margin-right:auto}.bulk-toolbar button{font-size:12px;font-weight:750;padding:8px 10px;border:1px solid #cce4e7;border-radius:9px;color:var(--teal-dark);background:white;white-space:nowrap}.bulk-toolbar .bulk-primary{background:linear-gradient(135deg,var(--teal),var(--teal-dark));color:white;border-color:transparent}.bulk-toolbar button:hover:not(:disabled){filter:brightness(.97)}.bulk-note{flex-basis:100%;font-size:12px;color:var(--muted);margin:0}.bulk-note.error{color:#a93535}.table th.select-cell,.table td.select-cell{width:42px;padding:10px 5px 10px 14px;text-align:center}.table input[type=checkbox]{width:17px;height:17px;padding:0;margin:0;accent-color:var(--teal-dark);cursor:pointer;vertical-align:middle}.table tr.selected-row td{background:#eef9fa}.table tr.selected-row td:first-child{box-shadow:inset 3px 0 0 var(--teal)}.table{min-width:690px}
+@media(max-width:550px){.bulk-toolbar{padding:10px 12px}.bulk-toolbar .selection-count{flex-basis:100%}}
 </style>
 </head>
 <body class="tp-reservation-dashboard">
@@ -60,7 +62,14 @@ body{height:auto;min-height:100vh;background-attachment:fixed}button,input,selec
           <div class="reservation-field"><label for="marketer">Marketer</label><select id="marketer"><option value="">All marketers</option></select></div>
           <div class="reservation-field"><label for="search">Reservation number</label><input id="search" inputmode="numeric" type="search" placeholder="Search by number" autocomplete="off"></div>
         </div>
-        <div class="table-wrap"><table class="table"><thead><tr><th scope="col">Reservation</th><th scope="col">Marketer</th><th scope="col">Logged at</th><th scope="col">Actions</th></tr></thead><tbody id="rows"><tr><td class="empty" colspan="4">Loading reservations…</td></tr></tbody></table></div>
+        <div class="bulk-toolbar" aria-label="Bulk reservation management">
+          <span id="selectionCount" class="selection-count" aria-live="polite">0 selected</span>
+          <button id="selectMatching" type="button" disabled>Select all matching</button>
+          <button id="clearSelection" type="button" disabled>Clear selection</button>
+          <button id="bulkReassign" class="bulk-primary" type="button" disabled>Reassign selected</button>
+          <p id="selectionNote" class="bulk-note" aria-live="polite">Selection stays across pages; changing filters or refreshing clears it.</p>
+        </div>
+        <div class="table-wrap"><table class="table"><thead><tr><th class="select-cell" scope="col"><input id="selectPage" type="checkbox" aria-label="Select all reservations on this page" title="Select this page" disabled></th><th scope="col">Reservation</th><th scope="col">Marketer</th><th scope="col">Logged at</th><th scope="col">Actions</th></tr></thead><tbody id="rows"><tr><td class="empty" colspan="5">Loading reservations…</td></tr></tbody></table></div>
         <div class="pager"><span id="pageInfo">—</span><div class="pager-buttons"><button id="prev" type="button" disabled>Previous</button><button id="next" type="button" disabled>Next</button></div></div>
       </section>
     </div>
@@ -86,6 +95,6 @@ body{height:auto;min-height:100vh;background-attachment:fixed}button,input,selec
 </dialog>
 </div></div>
 <script src="js/reservation-xlsx.js"></script>
-<script src="js/reservation-dashboard.js?v=2"></script>
+<script src="js/reservation-dashboard.js?v=3"></script>
 </body>
 </html>
