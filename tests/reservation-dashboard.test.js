@@ -16,7 +16,7 @@ function fixture({denied=false,manageError=false,many=1}={}){
   const ids=['statusText','status','notice','total','active','filtered','ranking','rows','pageInfo','prev','next','start','end','site','search','marketer','refresh','workspace','today','month','exportExcel','exportStatus','clearPeriod','managementStatus','manageDialog','manageTitle','manageDetails','manageReassign','manageEmployee','manageWarning','manageClear','manageClearText','manageError','manageCancel','manageConfirm','selectionCount','selectMatching','clearSelection','bulkReassign','selectionNote','selectPage'];
   const dom=Object.fromEntries(ids.map(i=>[i,new Node(['site','marketer','manageEmployee'].includes(i)?'select':'div')]));
   const calls=[],downloads=[];
-  const data={site_key:'myrtle-beach-oceanfront',total:1,active_marketers:1,filtered_total:1,marketers:[{employee_id:'000123',marketer_name:'Demo Marketer',reservation_count:1}],entries:[{reservation_number:'001234',employee_id:'000123',marketer_name:'Demo Marketer',logged_at:'2026-12-29T16:30:00Z',id:'test',revision:0}]};
+  const data={site_key:'myrtle-beach-oceanfront',total:1,active_marketers:1,filtered_total:1,marketers:[{employee_id:'000123',marketer_name:'Demo Marketer',reservation_count:1}],entries:[{reservation_number:'001234',employee_id:'000123',marketer_name:'Demo Marketer',logged_at:'2026-12-29T16:30:00Z',id:'test',revision:0,booked:true,tour_id:'00001234'}]};
   if(many>1){
     data.entries=Array.from({length:many},(_,i)=>({...data.entries[0],id:'test-'+i,reservation_number:String(i).padStart(6,'0')}));
     data.total=data.filtered_total=many;data.marketers[0].reservation_count=many;
@@ -90,7 +90,7 @@ test('invalid date range prevents export',async()=>{
   assert.match(dom.exportStatus.textContent,/valid site and date range/);
 });
 
-const actions=dom=>dom.rows.children[0].children[4].children[0].children;
+const actions=dom=>dom.rows.children[0].children[5].children[0].children;
 test('reassign lists other active marketers, confirms exact entry and revision, then refreshes',async()=>{
   const {dom,calls}=fixture();await wait();
   await actions(dom)[0].events.click();
@@ -200,4 +200,11 @@ test('bulk stale selection is not reported as success and remains selected for r
   assert.equal(dom.selectionCount.textContent,'3 selected');
   assert.equal(dom.total.textContent,'3');
   assert.equal(dom.manageConfirm.disabled,true);
+});
+
+test('dashboard displays booked status and leading-zero tour ID',async()=>{
+  const {dom}=fixture();await wait();
+  const cell=dom.rows.children[0].children[4];
+  assert.equal(cell.children[0].textContent,'Booked');
+  assert.equal(cell.children[1].textContent,'TID: 00001234');
 });

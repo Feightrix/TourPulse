@@ -17,4 +17,12 @@ function reservationNumber(site, value) {
 function verifiedEmployee(user, id) {
   return employeeId(id) === id && !!id && !!user?.id && String(user.email || '').toLowerCase() === id + '@f8.local';
 }
-module.exports = {SITES, employeeId, reservationNumber, verifiedEmployee};
+function bookingDetails(booked, tid) {
+  if (typeof booked !== 'boolean') throw Error('Choose the booking status.');
+  const value=typeof tid==='string'?tid.trim():'';
+  if (booked && (!value||value.length>64||/[\x00-\x1f\x7f-\x9f]/.test(value)))
+    throw Error('Enter a valid TID when Booked is checked.');
+  if (!booked && value) throw Error('A TID is only allowed for a booked reservation.');
+  return {booked,tid:booked?value:null};
+}
+module.exports = {SITES, employeeId, reservationNumber, verifiedEmployee, bookingDetails};

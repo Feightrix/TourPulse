@@ -24,6 +24,7 @@ body{height:auto;min-height:100vh;background-attachment:fixed}button,input,selec
 @media(max-width:550px){.clear-period{flex:1}.manage-dialog{padding:18px}}
 .bulk-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 18px;border-bottom:1px solid var(--line);background:#f4fafb}.bulk-toolbar .selection-count{color:var(--teal-dark);font-size:12px;font-weight:800;margin-right:auto}.bulk-toolbar button{font-size:12px;font-weight:750;padding:8px 10px;border:1px solid #cce4e7;border-radius:9px;color:var(--teal-dark);background:white;white-space:nowrap}.bulk-toolbar .bulk-primary{background:linear-gradient(135deg,var(--teal),var(--teal-dark));color:white;border-color:transparent}.bulk-toolbar button:hover:not(:disabled){filter:brightness(.97)}.bulk-note{flex-basis:100%;font-size:12px;color:var(--muted);margin:0}.bulk-note.error{color:#a93535}.table th.select-cell,.table td.select-cell{width:42px;padding:10px 5px 10px 14px;text-align:center}.table input[type=checkbox]{width:17px;height:17px;padding:0;margin:0;accent-color:var(--teal-dark);cursor:pointer;vertical-align:middle}.table tr.selected-row td{background:#eef9fa}.table tr.selected-row td:first-child{box-shadow:inset 3px 0 0 var(--teal)}.table{min-width:690px}
 @media(max-width:550px){.bulk-toolbar{padding:10px 12px}.bulk-toolbar .selection-count{flex-basis:100%}}
+.table{min-width:800px}.booking-cell{min-width:112px}.booked-badge{display:inline-block;border:1px solid #c1e7dd;background:#ebfaf4;color:#13745a;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:750;white-space:nowrap}.booking-unconfirmed{font-size:12px;color:var(--muted);white-space:nowrap}.booking-tid{font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:5px;max-width:180px}
 </style>
 </head>
 <body class="tp-reservation-dashboard">
@@ -69,7 +70,7 @@ body{height:auto;min-height:100vh;background-attachment:fixed}button,input,selec
           <button id="bulkReassign" class="bulk-primary" type="button" disabled>Reassign selected</button>
           <p id="selectionNote" class="bulk-note" aria-live="polite">Selection stays across pages; changing filters or refreshing clears it.</p>
         </div>
-        <div class="table-wrap"><table class="table"><thead><tr><th class="select-cell" scope="col"><input id="selectPage" type="checkbox" aria-label="Select all reservations on this page" title="Select this page" disabled></th><th scope="col">Reservation</th><th scope="col">Marketer</th><th scope="col">Logged at</th><th scope="col">Actions</th></tr></thead><tbody id="rows"><tr><td class="empty" colspan="5">Loading reservations…</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th class="select-cell" scope="col"><input id="selectPage" type="checkbox" aria-label="Select all reservations on this page" title="Select this page" disabled></th><th scope="col">Reservation</th><th scope="col">Marketer</th><th scope="col">Logged at</th><th scope="col">Booking / TID</th><th scope="col">Actions</th></tr></thead><tbody id="rows"><tr><td class="empty" colspan="6">Loading reservations…</td></tr></tbody></table></div>
         <div class="pager"><span id="pageInfo">—</span><div class="pager-buttons"><button id="prev" type="button" disabled>Previous</button><button id="next" type="button" disabled>Next</button></div></div>
       </section>
     </div>
@@ -94,7 +95,7 @@ body{height:auto;min-height:100vh;background-attachment:fixed}button,input,selec
   </div>
 </dialog>
 </div></div>
-<script src="js/reservation-xlsx.js"></script>
-<script src="js/reservation-dashboard.js?v=3"></script>
+<script src="js/reservation-xlsx.js?v=2"></script>
+<script src="js/reservation-dashboard.js?v=4"></script>
 </body>
 </html>

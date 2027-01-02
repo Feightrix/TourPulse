@@ -33,7 +33,7 @@ function el(tag,text='',cls=''){
 function clearData(msg='Loading…'){
   for(const id of ['total','active','filtered'])$(id).textContent='—';
   $('ranking').replaceChildren(el('div',msg,'empty'));
-  const tr=el('tr'),td=el('td',msg,'empty');td.colSpan=5;tr.append(td);$('rows').replaceChildren(tr);
+  const tr=el('tr'),td=el('td',msg,'empty');td.colSpan=6;tr.append(td);$('rows').replaceChildren(tr);
   $('pageInfo').textContent='—';$('prev').disabled=true;$('next').disabled=true;pageChecks=[];updateSelectionControls();
 }
 function setRange(month){
@@ -139,6 +139,11 @@ function render(data){
       checkbox.addEventListener('change',()=>toggleRowSelection(row,checkbox.checked));
       selectionCell.append(checkbox);pageChecks.push({row,checkbox,tr});
     }
+    const booking=el('td','','booking-cell');
+    if(row.booked===true){
+      booking.append(el('span','Booked','booked-badge'));
+      booking.append(el('div','TID: '+row.tour_id,'booking-tid'));
+    }else booking.append(el('span',row.booked===false?'Not booked':'Not recorded','booking-unconfirmed'));
     const actions=el('td'),group=el('div','','row-actions');
     if(row.id&&Number.isInteger(row.revision)){
       const reassign=el('button','Reassign','row-action'),remove=el('button','Remove','row-action remove');
@@ -150,9 +155,9 @@ function render(data){
       group.append(reassign,remove);
     }
     actions.append(group);
-    tr.append(selectionCell,res,marketer,el('td',time),actions);table.append(tr);
+    tr.append(selectionCell,res,marketer,el('td',time),booking,actions);table.append(tr);
   }
-  if(!entries.length){const tr=el('tr'),td=el('td',totalFiltered?'No entries on this page.':'No matching reservations.','empty');td.colSpan=5;tr.append(td);table.append(tr);}
+  if(!entries.length){const tr=el('tr'),td=el('td',totalFiltered?'No entries on this page.':'No matching reservations.','empty');td.colSpan=6;tr.append(td);table.append(tr);}
   const endAt=Math.min(offset+entries.length,totalFiltered);
   $('pageInfo').textContent=totalFiltered&&entries.length?(offset+1)+'–'+endAt+' of '+fmt.format(totalFiltered):'0 matching records';
   $('prev').disabled=!offset;$('next').disabled=offset+PAGE_SIZE>=totalFiltered;updateSelectionControls();

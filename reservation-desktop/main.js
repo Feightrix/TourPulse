@@ -2,14 +2,14 @@ const {app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, safeStorage} = requ
 const fs = require('node:fs');
 const path = require('node:path');
 const {createIdentityStore} = require('./identity-store');
-const {SITES, employeeId, reservationNumber, verifiedEmployee} = require('./validation');
+const {SITES, employeeId, reservationNumber, verifiedEmployee, bookingDetails} = require('./validation');
 const config = require('./config.json');
 const logoPath = path.join(__dirname,'logo.png');
 let EMP = null, identityStore = null;
 const DEMO = !app.isPackaged && process.argv.includes('--demo');
 let win, tray, quitting = false, session = null, refreshing = null;
 let selection = null;
-const demoEntries = new Set();
+const demoEntries = new Map();
 
 function savedPath(name) { return path.join(app.getPath('userData'), name); }
 function storedSite() {
@@ -102,27 +102,31 @@ handle('tracker:site', async site => {
   if (!DEMO) fs.writeFileSync(savedPath('site.txt'), site);
   return {site};
 });
-handle('tracker:submit', async ({site, reservation, requestId} = {}) => {
+handle('tracker:submit', async ({site, reservation, requestId, booked, tid} = {}) => {
   const number = reservationNumber(site, reservation);
+  const booking = bookingDetails(booked, tid);
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(String(requestId))) throw Error('Invalid submission identifier.');
   if (DEMO) {
     const key = site+':'+number;
-    const duplicate = demoEntries.has(key); demoEntries.add(key);
-    return {duplicate, demo:true};
+    const duplicate=demoEntries.has(key),previous=demoEntries.get(key);
+    if(duplicate&&previous.booked&&booking.booked&&previous.tid!==booking.tid)throw Error('This reservation already has a different TID.');
+    const bookingUpdated=duplicate&&!previous.booked&&booking.booked;
+    if(!duplicate||bookingUpdated)demoEntries.set(key,booking);
+    return {duplicate,bookingUpdated,bookedConfirmed:booking.booked,demo:true};
   }
   await refresh();
   if (!verifiedEmployee(session.user, EMP)) throw Error('Employee identity mismatch.');
-  const body = {p_site_key:site, p_reservation_number:number, p_request_id:requestId};
+  const body = {p_site_key:site, p_reservation_number:number, p_request_id:requestId,p_booked:booking.booked,p_tid:booking.tid};
   let result;
   try {
-    result = await request('/rest/v1/rpc/tp_log_reservation_v1', body, session.access_token);
+    result = await request('/rest/v1/rpc/tp_log_reservation_v2', body, session.access_token);
   } catch(e) {
     if (e.status !== 401) throw e;
     await refresh(true);
-    result = await request('/rest/v1/rpc/tp_log_reservation_v1', body, session.access_token);
+    result = await request('/rest/v1/rpc/tp_log_reservation_v2', body, session.access_token);
   }
   if (!result || result.ok !== true) throw Error('TourPulse did not confirm the reservation.');
-  return {duplicate: !!result.duplicate, demo:false};
+  return {duplicate: !!result.duplicate, bookedConfirmed:result.booked_confirmed===true, bookingUpdated:result.booking_updated===true, demo:false};
 });
 handle('tracker:disconnect', async () => {
   // Remove the locally remembered authentication token; don't change other devices.
@@ -140,7 +144,7 @@ function showWindow() {
 }
 function createWindow() {
   win = new BrowserWindow({
-    width:380, height:565, resizable:false, show:false, title:'TourPulse Reservation Tracker',
+    width:380, height:640, resizable:false, show:false, title:'TourPulse Reservation Tracker',
     icon:nativeImage.createFromPath(logoPath), autoHideMenuBar:true,
     webPreferences:{preload:path.join(__dirname,'preload.js'), contextIsolation:true, nodeIntegration:false, sandbox:true}
   });

@@ -12,7 +12,7 @@
   const typesNS='http://schemas.openxmlformats.org/package/2006/content-types';
   const packageRelNS='http://schemas.openxmlformats.org/package/2006/relationships';
   const codes=Object.freeze({'myrtle-beach-oceanfront':'MBO','south-beach':'SBR'});
-  const headers=['Reservation Number','Marketer','Employee ID','Site','Logged Date (ET)','Logged Time (ET)'];
+  const headers=['Reservation Number','Marketer','Employee ID','Site','Logged Date (ET)','Logged Time (ET)','Booked','TID'];
   const tz=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   const bytes=new TextEncoder();
 
@@ -46,6 +46,10 @@
       const pattern=site==='south-beach'?/^\d{7}$/:/^\d{6}$/;
       if(typeof n!=='string'||!pattern.test(n)||typeof emp!=='string'||!/^\d{6}$/.test(emp)||site!==data.site_key||typeof row.marketer_name!=='string'||seen.has(n))
         throw Error('Invalid or duplicate reservation in the export.');
+      if(row.booked===true){
+        if(typeof row.tour_id!=='string'||!row.tour_id.trim()||row.tour_id.length>64||/[\x00-\x1f\x7f-\x9f]/.test(row.tour_id))
+          throw Error('A booked reservation is missing a valid TID.');
+      }else if(row.tour_id!=null&&row.tour_id!=='')throw Error('An unbooked reservation contains an unexpected TID.');
       seen.add(n);
       const {day}=dateParts(row.logged_at);
       if(day<data.start_date||day>data.end_date)throw Error('Reservation date is outside the selected range.');
@@ -57,12 +61,12 @@
     const rows=data.entries.map((row,i)=>{
       const r=i+2,{date,time}=dateParts(row.logged_at),band=i%2?1:0;
       return '<row r="'+r+'">'+textCell('A'+r,row.reservation_number,2+band)+textCell('B'+r,row.marketer_name,4+band)+
-        textCell('C'+r,row.employee_id,2+band)+textCell('D'+r,codes[row.site_key],4+band)+numberCell('E'+r,date,6+band)+numberCell('F'+r,time,8+band)+'</row>';
+        textCell('C'+r,row.employee_id,2+band)+textCell('D'+r,codes[row.site_key],4+band)+numberCell('E'+r,date,6+band)+numberCell('F'+r,time,8+band)+textCell('G'+r,row.booked===true?'Yes':row.booked===false?'No':'Not recorded',4+band)+textCell('H'+r,row.booked===true?row.tour_id:'',2+band)+'</row>';
     });
     return xmlHeader+'<worksheet xmlns="'+sheetNS+'"><sheetPr><tabColor rgb="FF117D8C"/><pageSetUpPr fitToPage="1"/></sheetPr>'+
-      '<dimension ref="A1:F'+last+'"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>'+
-      '<sheetFormatPr defaultRowHeight="14"/><cols><col min="1" max="1" width="23" customWidth="1"/><col min="2" max="2" width="32" customWidth="1"/><col min="3" max="3" width="16" customWidth="1"/><col min="4" max="4" width="11" customWidth="1"/><col min="5" max="5" width="23" customWidth="1"/><col min="6" max="6" width="23" customWidth="1"/></cols>'+
-      '<sheetData>'+row1+rows.join('')+'</sheetData><autoFilter ref="A1:F'+last+'"/>'+
+      '<dimension ref="A1:H'+last+'"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>'+
+      '<sheetFormatPr defaultRowHeight="14"/><cols><col min="1" max="1" width="23" customWidth="1"/><col min="2" max="2" width="32" customWidth="1"/><col min="3" max="3" width="16" customWidth="1"/><col min="4" max="4" width="11" customWidth="1"/><col min="5" max="5" width="23" customWidth="1"/><col min="6" max="6" width="23" customWidth="1"/><col min="7" max="7" width="15" customWidth="1"/><col min="8" max="8" width="23" customWidth="1"/></cols>'+
+      '<sheetData>'+row1+rows.join('')+'</sheetData><autoFilter ref="A1:H'+last+'"/>'+
       '<pageMargins left="0.25" right="0.25" top="0.25" bottom="0.25" header="0.15" footer="0.15"/><pageSetup paperSize="1" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
   }
   function styles(){

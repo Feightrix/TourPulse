@@ -41,9 +41,13 @@ function showInfo(info) {
   if(linked&&site)$('reservation').focus();
   else if(!linked)$(info.employeeId?'pin':'emp').focus();
 }
+function validTid(value){return typeof value==='string'&&value.trim().length>0&&value.trim().length<=64&&!/[\x00-\x1f\x7f-\x9f]/.test(value.trim());}
+function resetEntry(){
+  $('reservation').value='';$('booked').checked=false;$('tid').value='';requestId=null;requestKey=null;
+}
 function applySite(value) {
   site=digits[value] ? value : null;
-  const field=$('reservation'); field.value=''; requestId=null; requestKey=null;
+  const field=$('reservation'); resetEntry();
   field.disabled=!site||busy;
   field.removeAttribute('maxlength');
   field.placeholder=site ? '0'.repeat(digits[site]) : 'Choose a site';
@@ -53,14 +57,19 @@ function applySite(value) {
 function update() {
   const field=$('reservation');
   $('counter').textContent=site ? field.value.length+'/'+digits[site] : '';
-  $('submitBtn').disabled=busy||!linked||!site||field.value.length!==digits[site]||!/^[0-9]+$/.test(field.value);
+  const booked=$('booked').checked;
+  $('booked').disabled=busy||!linked||!site;
+  $('tidField').classList.toggle('hidden',!booked);
+  $('tid').disabled=busy||!linked||!site||!booked;
+  $('tid').required=!!booked;
+  $('submitBtn').disabled=busy||!linked||!site||field.value.length!==digits[site]||!/^[0-9]+$/.test(field.value)||(booked&&!validTid($('tid').value));
   field.disabled=!site||busy;
   for(const button of document.querySelectorAll('.site')) button.disabled=busy;
   $('disconnect').disabled=busy;
 }
 document.querySelectorAll('.site').forEach(btn=>btn.addEventListener('click',async()=>{
   if (busy || btn.dataset.site===site) return;
-  if ($('reservation').value && !confirm('Discard the reservation number currently entered?')) return;
+  if (($('reservation').value||$('booked').checked||$('tid').value) && !confirm('Discard the reservation and booking information currently entered?')) return;
   busy=true;update();
   try { const r=await api.selectSite(btn.dataset.site); if(!r.ok) throw Error(r.error); applySite(r.site); message(); }
   catch(e){message(e.message,'error');} finally {busy=false;update();$('reservation').focus();}
@@ -72,18 +81,26 @@ $('reservation').addEventListener('input',()=>{
   else message();
   update();
 });
+$('booked').addEventListener('change',()=>{
+  message();
+  if(!$('booked').checked)$('tid').value='';
+  update();
+  if($('booked').checked)$('tid').focus();
+});
+$('tid').addEventListener('input',()=>{message();update();});
 $('reservationForm').addEventListener('submit',async e=>{
   e.preventDefault(); if($('submitBtn').disabled) return;
-  const number=$('reservation').value, key=site+':'+number;
+  const number=$('reservation').value, booked=!!$('booked').checked, tid=booked?$('tid').value.trim():null;
+  const key=JSON.stringify([site,number,booked,tid]);
   if(requestKey!==key){requestId=crypto.randomUUID();requestKey=key;}
   busy=true;update();message(demo?'Logging demo reservation…':'Sending to TourPulse…');
   try {
-    const r=await api.submit(site,number,requestId);
+    const r=await api.submit(site,number,requestId,booked,tid);
     if(!r.ok){
       if(r.linked===false){
         const info=await api.initialize();
         if(info.ok&&!info.linked){
-          $('reservation').value='';requestKey=null;requestId=null;
+          resetEntry();
           showInfo(info);
           message('TourPulse sign-in expired. Link again and re-enter the reservation.','error');
           return;
@@ -91,8 +108,12 @@ $('reservationForm').addEventListener('submit',async e=>{
       }
       throw Error(r.error || 'Reservation not confirmed.');
     }
-    message(r.duplicate?'Reservation already logged. No duplicate added.':demo?'Demo reservation logged.':'Reservation '+number+' logged successfully.','success');
-    $('reservation').value='';requestId=null;requestKey=null;
+    if(booked&&!r.bookedConfirmed){
+      message('Reservation already logged; booking/TID was not confirmed. Contact your manager.','error');
+      return;
+    }
+    message(r.bookingUpdated?'Reservation '+number+' marked booked.':booked?'Reservation '+number+' booked and TID saved.':r.duplicate?'Reservation already logged. No duplicate added.':demo?'Demo reservation logged.':'Reservation '+number+' logged successfully.','success');
+    resetEntry();
   }catch(e){message(e.message+' Your entry is retained for retry.','error');}
   finally{busy=false;update();if(linked)$('reservation').focus();}
 });
@@ -115,7 +136,7 @@ $('disconnect').addEventListener('click',async()=>{
   if(!confirm('Change employee? This removes the remembered ID and TourPulse sign-in from this Windows profile.'))return;
   const r=await api.disconnect();
   if(!r.ok){message(r.error,'error');return;}
-  $('reservation').value='';requestId=null;requestKey=null;message();
+  resetEntry();message();
   showInfo(await api.initialize());
 });
 $('hide').addEventListener('click',()=>api.minimize());

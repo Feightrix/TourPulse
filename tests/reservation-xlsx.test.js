@@ -22,21 +22,34 @@ test('actual OOXML export preserves identifiers, all rows, text safety, and Exce
   const data=fixture(),files=contents(data);
   assert.ok(files['[Content_Types].xml']);
   const sheet=files['xl/worksheets/sheet1.xml'];
-  assert.match(sheet,/A1:F122/);
+  assert.match(sheet,/A1:H122/);
   assert.match(sheet,/r="A2" s="2" t="inlineStr"><is><t xml:space="preserve">000000</);
   assert.match(sheet,/000123/);
   assert.match(sheet,/=1\+1 &amp; &lt;Example&gt;/);
   assert.doesNotMatch(sheet,/<f>/);
   assert.match(sheet,/state="frozen"/);
-  assert.match(sheet,/<autoFilter ref="A1:F122"/);
+  assert.match(sheet,/<autoFilter ref="A1:H122"/);
   assert.match(files['xl/styles.xml'],/FF117D8C/);
   assert.equal(xlsx.filename(data),'TourPulse_Reservations_MBO_2026-12-29.xlsx');
 });
 test('empty workbook works; incomplete, wrong-site, duplicates, and out-of-range entries fail',()=>{
-  assert.match(contents(fixture(0))['xl/worksheets/sheet1.xml'],/A1:F1/);
+  assert.match(contents(fixture(0))['xl/worksheets/sheet1.xml'],/A1:H1/);
   for(const tweak of [
     d=>d.total++,d=>d.entries[0].site_key='south-beach',
     d=>d.entries[1].reservation_number=d.entries[0].reservation_number,
     d=>d.entries[0].logged_at='2026-12-30T05:00:00Z',
   ]){const d=fixture();tweak(d);assert.throws(()=>xlsx.workbook(d));}
+});
+
+test('Control workbook has Booked and TID columns, keeps leading zeroes, and labels legacy entries honestly',()=>{
+  const data=fixture(3);
+  data.entries[0].booked=true;data.entries[0].tour_id='00007891';
+  data.entries[1].booked=false;data.entries[1].tour_id=null;
+  const sheet=contents(data)['xl/worksheets/sheet1.xml'];
+  assert.match(sheet,/Booked/);assert.match(sheet,/>TID</);
+  assert.match(sheet,/r="G2"[^>]*><is><t[^>]*>Yes</);
+  assert.match(sheet,/r="H2"[^>]*><is><t[^>]*>00007891</);
+  assert.match(sheet,/r="G3"[^>]*><is><t[^>]*>No</);
+  assert.match(sheet,/r="G4"[^>]*><is><t[^>]*>Not recorded</);
+  data.entries[0].tour_id='';assert.throws(()=>xlsx.workbook(data));
 });
