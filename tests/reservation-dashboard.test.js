@@ -12,11 +12,12 @@ class Node {
   showModal(){this.open=true}
   close(){this.open=false}
 }
-function fixture({denied=false,manageError=false,many=1}={}){
+function fixture({denied=false,manageError=false,many=1,noTid=false}={}){
   const ids=['statusText','status','notice','total','active','filtered','ranking','rows','pageInfo','prev','next','start','end','site','search','marketer','refresh','workspace','today','month','exportExcel','exportStatus','clearPeriod','managementStatus','manageDialog','manageTitle','manageDetails','manageReassign','manageEmployee','manageWarning','manageClear','manageClearText','manageError','manageCancel','manageConfirm','selectionCount','selectMatching','clearSelection','bulkReassign','selectionNote','selectPage'];
   const dom=Object.fromEntries(ids.map(i=>[i,new Node(['site','marketer','manageEmployee'].includes(i)?'select':'div')]));
   const calls=[],downloads=[];
   const data={site_key:'myrtle-beach-oceanfront',total:1,active_marketers:1,filtered_total:1,marketers:[{employee_id:'000123',marketer_name:'Demo Marketer',reservation_count:1}],entries:[{reservation_number:'001234',employee_id:'000123',marketer_name:'Demo Marketer',logged_at:'2026-12-29T16:30:00Z',id:'test',revision:0,booked:true,tour_id:'00001234'}]};
+  if(noTid){data.entries[0].booked=false;data.entries[0].tour_id=null;}
   if(many>1){
     data.entries=Array.from({length:many},(_,i)=>({...data.entries[0],id:'test-'+i,reservation_number:String(i).padStart(6,'0')}));
     data.total=data.filtered_total=many;data.marketers[0].reservation_count=many;
@@ -202,9 +203,14 @@ test('bulk stale selection is not reported as success and remains selected for r
   assert.equal(dom.manageConfirm.disabled,true);
 });
 
-test('dashboard displays booked status and leading-zero tour ID',async()=>{
+test('dashboard shows only the leading-zero TID, not booking status',async()=>{
   const {dom}=fixture();await wait();
   const cell=dom.rows.children[0].children[4];
-  assert.equal(cell.children[0].textContent,'Booked');
-  assert.equal(cell.children[1].textContent,'TID: 00001234');
+  assert.equal(cell.textContent,'00001234');
+  assert.equal(cell.children.length,0);
+});
+
+test('dashboard shows a dash for reservations without a TID',async()=>{
+  const {dom}=fixture({noTid:true});await wait();
+  assert.equal(dom.rows.children[0].children[4].textContent,'—');
 });

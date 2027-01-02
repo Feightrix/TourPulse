@@ -139,11 +139,8 @@ function render(data){
       checkbox.addEventListener('change',()=>toggleRowSelection(row,checkbox.checked));
       selectionCell.append(checkbox);pageChecks.push({row,checkbox,tr});
     }
-    const booking=el('td','','booking-cell');
-    if(row.booked===true){
-      booking.append(el('span','Booked','booked-badge'));
-      booking.append(el('div','TID: '+row.tour_id,'booking-tid'));
-    }else booking.append(el('span',row.booked===false?'Not booked':'Not recorded','booking-unconfirmed'));
+    const tid=typeof row.tour_id==='string'&&row.tour_id.trim()?row.tour_id:null;
+    const booking=el('td',tid||'—',tid?'booking-cell':'booking-cell no-tid');
     const actions=el('td'),group=el('div','','row-actions');
     if(row.id&&Number.isInteger(row.revision)){
       const reassign=el('button','Reassign','row-action'),remove=el('button','Remove','row-action remove');
